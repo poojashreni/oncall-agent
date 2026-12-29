@@ -36,3 +36,49 @@ docker-compose down
 1. The database is off. Which service shows the customer an error, and which log tells you why?
 2. Why must `/healthz` not check the database?
 3. Why does `orders` ask `catalog` for the price instead of trusting the customer's price?
+
+## 1b. The shop on Kubernetes
+
+**Setup:** `k8s/shop/` | **Scripts:** `scripts/shop-up.sh`, `scripts/shop-down.sh`
+
+**What Kubernetes does.** You describe what you want, for example "one copy of catalog, always". Kubernetes keeps comparing that wish with reality and repairs the difference.
+
+**Five words to know**
+
+| Word | Meaning |
+|---|---|
+| Pod | One running copy of a service |
+| Deployment | The wish: which image, how many copies, which settings |
+| Service | A fixed name, such as `catalog`, that always leads to a pod that is ready |
+| Namespace | A folder inside the cluster. Everything here is in `shop` |
+| Secret | Where a password is kept apart from the normal settings. It is not automatically encrypted, so who may read it matters |
+
+**What the two health checks do now.** If `/healthz` keeps failing, Kubernetes restarts the pod. If `/readyz` fails, it only stops sending customers there. That is why a database outage does not make `catalog` restart again and again.
+
+**What we saw when we broke it (one run each)**
+
+| We did | What happened |
+|---|---|
+| Deleted the catalog pod | Kubernetes made a new one, back after about 6 seconds |
+| Set the database to 0 copies | `catalog` and `orders` showed 0/1 ready, customers got 502. Back about 18 seconds after switching it on |
+| Released a version that does not exist | The new pod showed `ErrImagePull`, but customers noticed nothing, because the old pod stays until the new one is ready |
+
+**A trap we avoided.** Kubernetes can add a variable for every service. Ours is called `db`, so it would create `DB_PORT=tcp://...` and break our own `DB_PORT` setting. We switched that off with `enableServiceLinks: false`.
+
+**Try it** (in `Projects/oncall-agent`)
+
+```bash
+./scripts/shop-up.sh
+kubectl -n shop get pods
+kubectl -n shop delete pod -l app=catalog
+kubectl -n shop get pods                        # a new name and a new age
+kubectl -n shop scale deployment db --replicas=0
+kubectl -n shop get pods                        # wait 20 seconds: who is 0/1?
+kubectl -n shop logs deployment/catalog --tail 5
+kubectl -n shop scale deployment db --replicas=1
+```
+
+**Check yourself**
+1. You delete a pod and it comes back. Who did that, and why?
+2. The database is off. Why is `catalog` "Running" but 0/1 ready?
+3. Why did customers not notice the broken new version?

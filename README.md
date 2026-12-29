@@ -2,7 +2,7 @@
 
 A small web shop runs on Kubernetes and gets broken on purpose. An AI agent finds the cause, shows its evidence and suggests a fix, and changes nothing until a person approves.
 
-**Status: early build.** Ready now: the demo shop, running in Docker. Not built yet: Kubernetes, monitoring, planted faults, the agent and its evaluation.
+**Status: early build.** Ready now: the demo shop, running in Docker and on a local Kubernetes. Not built yet: monitoring, planted faults, the agent and its evaluation.
 
 ## The demo shop
 
@@ -26,4 +26,15 @@ uv run pytest -m integration              # tests against the running shop
 docker compose down                       # stop
 ```
 
-The default database password is for local use only. Set `SHOP_DB_PASSWORD` to change it.
+The default database password in `compose.yaml` is for local use only. Set `SHOP_DB_PASSWORD` to change it.
+
+## Run it on Kubernetes
+
+Tested with OrbStack on an M1 Mac. The scripts use the `orbstack` cluster unless you set `KUBE_CONTEXT`. Another cluster also needs the `oncall-shop:v1` image loaded into it.
+
+```bash
+./scripts/shop-up.sh                                                          # build and start
+kubectl --context orbstack -n shop port-forward svc/storefront 8080:8000      # leave this open
+uv run pytest -m integration                                                  # in a second terminal
+./scripts/shop-down.sh                                                        # remove it all
+```

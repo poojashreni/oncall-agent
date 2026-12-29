@@ -1,0 +1,47 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: catalog, namespace: shop }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: catalog } }
+  template:
+    metadata: { labels: { app: catalog } }
+    spec:
+      automountServiceAccountToken: false
+      # Off, because Kubernetes would otherwise add its own DB_PORT variable and break ours.
+      enableServiceLinks: false
+      securityContext: { runAsNonRoot: true, runAsUser: 1000 }
+      containers:
+        - name: catalog
+          image: oncall-shop:v1
+          imagePullPolicy: IfNotPresent
+          command: [uvicorn, --factory, "shop.catalog:main", --host, 0.0.0.0, --port, "8000", --no-access-log]
+          env:
+            - { name: DB_HOST, value: db }
+            - { name: DB_NAME, value: shop }
+            - { name: DB_USER, value: shop }
+            - name: DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: shop-db, key: password } }
+          ports: [{ containerPort: 8000 }]
+          startupProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            periodSeconds: 1
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet: { path: /readyz, port: 8000 }
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 160Mi }
+          securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: catalog, namespace: shop }
+spec:
+  selector: { app: catalog }
+  ports: [{ port: 8000 }]
