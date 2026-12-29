@@ -18,6 +18,8 @@ One section per stage. Read it, try the commands, then answer the questions alou
 
 **One image, several commands.** All services use the same Docker image and differ only in the start command. That saves space on your Mac.
 
+**A real bug we found.** When a setting was missing, the start-up error also printed the other settings, including the database password. We noticed it by breaking the shop on purpose, wrote a test that failed, then fixed it (`hide_input_in_errors` in `config.py`). It is a good interview story: logs are a common place for secrets to leak.
+
 **Try it**
 
 ```bash
