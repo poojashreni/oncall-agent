@@ -113,14 +113,14 @@ def _ready(service: str) -> bool:
     return kubectl("get", "deployment", service, "-o", ready) == "1"
 
 
-def restore() -> None:
+def restore(restart_stuck: bool = True) -> None:
     """Bring every setting back to what the files in k8s/shop say. Safe to run at any time."""
     kubectl("apply", "-f", str(ROOT / "k8s" / "shop"))
     correct = password("shop-db")
     for service in SERVICES_WITH_DATABASE:
         if password(f"{service}-db") != correct:
             set_password(service, correct)
-        elif not _ready(service):
+        elif restart_stuck and not _ready(service):
             # It may still use an old password, because it reads it only at start.
             kubectl("rollout", "restart", f"deployment/{service}")
 
@@ -131,6 +131,6 @@ def fresh() -> None:
     kubectl("delete", "events", "--all")
     for name in ("prometheus", "jaeger"):
         kubectl("rollout", "restart", f"deployment/{name}", namespace="monitoring")
-    restore()
+    restore(restart_stuck=False)  # everything has just been started
     for name in ("prometheus", "jaeger"):
         kubectl("rollout", "status", f"deployment/{name}", "--timeout=90s", namespace="monitoring")
