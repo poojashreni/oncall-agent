@@ -61,7 +61,7 @@ docker-compose down
 |---|---|
 | Deleted the catalog pod | Kubernetes made a new one, back after about 6 seconds |
 | Set the database to 0 copies | `catalog` and `orders` showed 0/1 ready, customers got 502. Back about 18 seconds after switching it on |
-| Released a version that does not exist | The new pod showed `ErrImagePull`, but customers noticed nothing, because the old pod stays until the new one is ready |
+| Released a version that does not exist | The new pod showed `ErrImagePull`, but customers noticed nothing, because the old pod stays until the new one is ready. (Since stage 3 this is different, see section 3) |
 
 **A trap we avoided.** Kubernetes can add a variable for every service. Ours is called `db`, so it would create `DB_PORT=tcp://...` and break our own `DB_PORT` setting. We switched that off with `enableServiceLinks: false`.
 
@@ -128,3 +128,45 @@ sum by (job) (rate(http_server_request_duration_seconds_count{http_response_stat
 1. Customers complain. In which order would you look at metrics, traces and logs, and why?
 2. The database is off and `orders` shows no errors. Why is that not good news?
 3. How does a log line in `catalog` lead you to the customer's request in `storefront`?
+
+## 3. Breaking the shop on purpose
+
+**Code:** `faults/` | **Command:** `uv run python -m faults`
+
+**Why plant faults?** To measure the agent we need problems with a known answer. With real outages, people often argue about the cause. Here we know it, because we did it.
+
+| Fault | Where the cause is | What customers notice |
+|---|---|---|
+| `wrong-password` | catalog | Cannot browse or buy |
+| `low-memory` | orders | Cannot buy |
+| `missing-setting` | orders | Cannot buy |
+| `service-off` | catalog | Cannot browse or buy |
+| `slow-query` | catalog | Pages are slow or fail |
+
+Two pairs look the same to a customer. Only the evidence tells them apart, and that is what makes them useful tests.
+
+**Did customers feel it?** The program visits the shop like a customer and accepts a fault only if the problem lasts 8 seconds. We added this after `slow-query` was accepted for the wrong reason: every release causes a few seconds of errors, and the first version of the check mistook that for the fault.
+
+**The slow query.** Version 2 of the shop shows how many of each product were sold. The query reads a million old orders for every product. Requests arrive faster than they finish, so all database connections are soon taken, and then even *buying* fails. The log says "no database connection", which is true but is only a symptom. The cause is the query, and the trace shows it.
+
+**A choice you should be able to defend.** Kubernetes normally keeps the old copy running until the new one is ready, which would hide nearly all of these faults. We use the `Recreate` strategy, where the old copy stops first. That makes the shop easier to break than a well-run one, and the README will say so.
+
+**Restoring.** We do not remember what we broke. We simply apply the files in `k8s/shop/` again, because they describe the healthy shop. This works even if the program crashed halfway. Passwords are the exception, since they are not in the files: each service has its own copy, and we compare it with the correct one.
+
+**No cheating.** A test searches everything the agent could read for words such as "fault" or "inject". An agent that can read the answer is not being tested.
+
+**Try it** (in `Projects/oncall-agent`)
+
+```bash
+uv run python -m faults break missing-setting
+kubectl -n shop get pods
+kubectl -n shop logs deployment/orders --tail 10
+uv run python -m faults restore
+```
+
+Then ask somebody to plant one for you without telling you which, and find it yourself. You are doing the agent's job.
+
+**Check yourself**
+1. `missing-setting` and `low-memory` look the same to customers. Which evidence tells them apart?
+2. In `slow-query` the log says "no database connection". Why would adding more connections be the wrong fix?
+3. Why must the fault leave no hint in the cluster?

@@ -2,7 +2,7 @@
 
 A small web shop runs on Kubernetes and gets broken on purpose. An AI agent finds the cause, shows its evidence and suggests a fix, and changes nothing until a person approves.
 
-**Status: early build.** Ready now: the demo shop, running in Docker and on a local Kubernetes, with metrics and traces. Not built yet: planted faults, the agent and its evaluation.
+**Status: early build.** Ready now: the demo shop, running in Docker and on a local Kubernetes, with metrics and traces, and a program that breaks and restores it. Not built yet: the agent and its evaluation.
 
 ## The demo shop
 
@@ -40,6 +40,18 @@ uv run pytest -m integration        # in a second terminal
 ./scripts/shop-down.sh              # remove the shop
 ```
 
+`uv run pytest -m integration` also breaks and restores the shop five times, which takes a few minutes. Skip that part with `--ignore tests/integration/test_faults_live.py`.
+
 While `forward.sh` runs: shop on http://localhost:8080/products, metrics on http://localhost:9090, traces on http://localhost:16686.
 
 The shop sends OpenTelemetry data straight to Prometheus and Jaeger. Prometheus also reads memory and CPU from Kubernetes. Every log line of a request carries its `trace_id`.
+
+## Break it
+
+```bash
+uv run python -m faults list
+uv run python -m faults break wrong-password
+uv run python -m faults restore
+```
+
+A fault counts only when customers feel it for at least 8 seconds. Nothing in the cluster says that it was planted. Only one fault can be active at a time.

@@ -27,6 +27,7 @@ dev = ["pytest", "ruff"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."] # for the faults package, which is not part of the shop
 addopts = "-m 'not integration'"
 markers = ["integration: needs the running shop on http://localhost:8080"]
 filterwarnings = [

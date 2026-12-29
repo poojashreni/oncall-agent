@@ -3,6 +3,7 @@ kind: Deployment
 metadata: { name: traffic, namespace: shop }
 spec:
   replicas: 1
+  strategy: { type: Recreate } # one copy: the old one stops before the new one starts
   selector: { matchLabels: { app: traffic } }
   template:
     metadata: { labels: { app: traffic } }

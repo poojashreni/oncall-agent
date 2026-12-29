@@ -1,0 +1,15 @@
+--- a/src/shop/store.py
++++ b/src/shop/store.py
+@@ -61,7 +61,11 @@
+ class CatalogStore(Store):
+     def list_products(self) -> list[dict]:
+         with self.connection() as conn:
+-            return conn.execute("SELECT id, name, price_cents FROM products ORDER BY id").fetchall()
++            return conn.execute(
++                "SELECT p.id, p.name, p.price_cents, "
++                "(SELECT count(*) FROM orders o WHERE o.product_id::text = p.id::text) AS sold "
++                "FROM products p ORDER BY p.id"
++            ).fetchall()
+ 
+     def get_product(self, product_id: int) -> dict | None:
+         with self.connection() as conn:

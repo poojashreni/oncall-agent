@@ -3,6 +3,7 @@ kind: Deployment
 metadata: { name: catalog, namespace: shop }
 spec:
   replicas: 1
+  strategy: { type: Recreate } # one copy: the old one stops before the new one starts
   selector: { matchLabels: { app: catalog } }
   template:
     metadata: { labels: { app: catalog } }
@@ -26,7 +27,7 @@ spec:
             - { name: DB_NAME, value: shop }
             - { name: DB_USER, value: shop }
             - name: DB_PASSWORD
-              valueFrom: { secretKeyRef: { name: shop-db, key: password } }
+              valueFrom: { secretKeyRef: { name: catalog-db, key: password } }
           ports: [{ containerPort: 8000 }]
           startupProbe:
             httpGet: { path: /healthz, port: 8000 }

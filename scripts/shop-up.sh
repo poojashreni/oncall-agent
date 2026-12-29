@@ -16,6 +16,12 @@ if ! kube -n shop get secret shop-db >/dev/null 2>&1; then
   openssl rand -hex 16 | tr -d '\n' |
     kube -n shop create secret generic shop-db --from-file=password=/dev/stdin
 fi
+# Each service has its own copy of the password.
+for name in catalog orders; do
+  kube -n shop get secret shop-db -o 'jsonpath={.data.password}' | base64 -d |
+    kube -n shop create secret generic "$name-db" --from-file=password=/dev/stdin \
+      --dry-run=client -o yaml | kube apply -f -
+done
 kube apply -f k8s/shop/
 # The tag stays v1, so tell Kubernetes when the image behind it changed. Same image: no restart.
 image_id=$(docker image inspect -f '{{.Id}}' oncall-shop:v1)
