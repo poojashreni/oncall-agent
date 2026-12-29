@@ -22,7 +22,7 @@ Needs Docker and [uv](https://docs.astral.sh/uv/).
 docker compose up --build -d              # start (or: docker-compose up --build -d)
 curl localhost:8080/products              # browse
 uv run pytest                             # unit tests
-uv run pytest -m integration              # tests against the running shop
+uv run pytest -m integration tests/integration/test_running_shop.py
 docker compose down                       # stop
 ```
 
@@ -35,6 +35,7 @@ Tested with OrbStack on an M1 Mac. The scripts use the `orbstack` cluster unless
 ```bash
 ./scripts/monitoring-up.sh          # Prometheus and Jaeger
 ./scripts/shop-up.sh                # build and start the shop
+./scripts/reader-access.sh          # read-only account, needed by the live tests
 ./scripts/forward.sh                # leave this open
 uv run pytest -m integration        # in a second terminal
 ./scripts/shop-down.sh              # remove the shop
