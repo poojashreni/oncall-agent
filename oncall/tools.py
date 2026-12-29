@@ -84,12 +84,11 @@ class Tools:
         network = self._cluster.get(f"{SHOP}/services/{service}")
         ports = network.json()["spec"]["ports"] if network.is_success else []
         resources = container.get("resources", {})
-        changed_at, previous_image = self._release(service, container["image"])
         return {
             "name": service,
             "image": container["image"],
-            "previous_image": previous_image,
-            "last_changed": changed_at,
+            "previous_image": self._previous_image(service, container["image"]),
+            "last_changed": _last_changed(deployment),
             "wanted": deployment["spec"]["replicas"],
             "ready": deployment["status"].get("readyReplicas", 0),
             "problem": _problem(deployment["spec"]["replicas"], pods),
@@ -237,13 +236,26 @@ class Tools:
         pods = self._items(f"{SHOP}/pods", labelSelector=f"app={service}")
         return sorted(pods, key=lambda p: p["metadata"]["creationTimestamp"], reverse=True)
 
-    def _release(self, service: str, image: str) -> tuple[str | None, str | None]:
-        """When the service last changed, and which other image it ran before."""
+    def _previous_image(self, service: str, image: str) -> str | None:
+        """Which other image the service ran before."""
         sets = self._items(f"{APPS}/replicasets", labelSelector=f"app={service}")
-        sets.sort(key=lambda s: s["metadata"]["creationTimestamp"], reverse=True)
-        older = [_container(s)["image"] for s in sets]
-        changed_at = sets[0]["metadata"]["creationTimestamp"] if sets else None
-        return changed_at, next((i for i in older if i != image), None)
+        images = [_container(s)["image"] for s in newest_first(sets)]
+        return next((i for i in images if i != image), None)
+
+
+def newest_first(replica_sets: list[dict]) -> list[dict]:
+    """Sorted by revision. Not by age: going back to an old version reuses its old entry."""
+
+    def revision(item: dict) -> int:
+        notes = item["metadata"].get("annotations", {})
+        return int(notes.get("deployment.kubernetes.io/revision", 0))
+
+    return sorted(replica_sets, key=revision, reverse=True)
+
+
+def _last_changed(deployment: dict) -> str | None:
+    conditions = {c["type"]: c for c in deployment["status"].get("conditions", [])}
+    return conditions.get("Progressing", {}).get("lastUpdateTime")
 
 
 def _container(workload: dict) -> dict:

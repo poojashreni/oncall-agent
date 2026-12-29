@@ -62,9 +62,12 @@ POD = {
 SERVICE = {"spec": {"ports": [{"port": 8000, "targetPort": 8000}]}}
 
 
-def replica_set(image, minutes):
+def replica_set(image, revision):
     template = {"spec": {"containers": [{"image": image}]}}
-    return {"metadata": {"creationTimestamp": ago(minutes)}, "spec": {"template": template}}
+    return {
+        "metadata": {"annotations": {"deployment.kubernetes.io/revision": str(revision)}},
+        "spec": {"template": template},
+    }
 
 
 def event(name, minutes, reason="BackOff"):
@@ -85,7 +88,11 @@ def tools(**answers) -> Tools:
         "pods": {"items": [POD]},
         "catalog": SERVICE,
         "replicasets": {
-            "items": [replica_set("oncall-shop:v1", 60), replica_set("oncall-shop:v2", 3)]
+            "items": [
+                replica_set("oncall-shop:v0", 9),
+                replica_set("oncall-shop:v1", 10),
+                replica_set("oncall-shop:v2", 11),
+            ]
         },
         "events": {"items": []},
     } | answers
@@ -221,7 +228,7 @@ def test_no_traces_is_an_answer():
 
 @pytest.mark.parametrize("status", [401, 403])
 def test_expired_access_says_what_to_do(status):
-    with pytest.raises(AccessError, match="reader-access.sh"):
+    with pytest.raises(AccessError, match="agent-access.sh"):
         tools(deployments=httpx.Response(status)).list_services()
 
 

@@ -18,7 +18,7 @@ def ask(name: str, **arguments):
 
 @pytest.fixture(autouse=True)
 def no_cluster(monkeypatch, tmp_path):
-    monkeypatch.setattr(access, "ACCESS_FILE", tmp_path / "missing.json")
+    monkeypatch.setattr(access, "ACCESS_FOLDER", tmp_path)
     server._tools.cache_clear()
 
 
@@ -40,4 +40,4 @@ def test_missing_guides_give_a_clear_error(monkeypatch):
 
 def test_missing_cluster_access_gives_a_clear_error():
     answer = ask("list_services")
-    assert answer.is_error and "reader-access.sh" in answer.content[0].text
+    assert answer.is_error and "agent-access.sh" in answer.content[0].text

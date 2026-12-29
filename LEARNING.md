@@ -173,7 +173,7 @@ Then ask somebody to plant one for you without telling you which, and find it yo
 
 ## 4. The MCP server
 
-**Code:** `oncall/` | **Account:** `k8s/access/reader.yaml`, `scripts/reader-access.sh`
+**Code:** `oncall/` | **Account:** `k8s/access/reader.yaml`, `scripts/agent-access.sh`
 
 **What MCP is.** A common plug between AI apps and tools. We write the tools once, and any app that speaks MCP can use them. Without it, every app would need its own connection. The app starts our server and asks "which tools do you have?". The server answers with names, descriptions and allowed inputs. The language model only ever sees those texts, so a clear description is part of the program.
 
@@ -203,7 +203,7 @@ Then ask somebody to plant one for you without telling you which, and find it yo
 **Try it** (in `Projects/oncall-agent`)
 
 ```bash
-./scripts/reader-access.sh
+./scripts/agent-access.sh
 uv run python -m faults break low-memory
 uv run python -c "from oncall.access import connect; from oncall.tools import Tools; print(Tools(connect()).list_services())"
 uv run python -m faults restore
@@ -253,3 +253,38 @@ uv run python -m evals.guide_search
 1. Give one question where word search wins and one where embeddings win.
 2. Why do we add places and not scores?
 3. Why did we keep a version that scored lower on the report questions?
+
+## 6. The agent, approval and fixes
+
+**Code:** `oncall/agent.py` (the graph), `oncall/fixes.py` (repairs), `oncall/run.py` (connections), `oncall/__main__.py` (terminal) | **Tests:** `tests/oncall/test_agent.py`, `test_fixes.py`
+
+**What makes it an agent.** A normal program has fixed steps. Here the language model decides after every result what to look at next. Our code decides everything around it: which tools exist, when it must stop, what counts as proof and who may change something.
+
+**The graph (LangGraph)**
+
+| Step | What happens |
+|---|---|
+| begin | Collects three facts, always the same |
+| think | The model chooses a tool or gives its diagnosis |
+| look | Our code runs the tool and numbers the result: E4, E5, ... |
+| check | Our code checks the diagnosis |
+| approve | Stops and waits for a person |
+| repair | Makes the change, then watches the shop for up to two minutes |
+
+**Do not trust, check.** A model can invent a log line that sounds right. So each piece of evidence needs a result number and a quote, and the code searches for the quote in that result. After three refused answers the outcome is "unknown". An honest "I don't know" is better than a confident guess. The check has a limit: a real quote can still support a wrong conclusion. Stage 8 measures that.
+
+**Approval for one exact change.** The model only asks for a *kind* of fix. Our code turns it into "memory limit, from 48Mi to 160Mi" and computes an id from it. A person approves this id. If someone has changed the shop since, the repair refuses.
+
+**Why the fix runner is not a tool.** If it were one, a clever text in a log could talk the model into using it. This attack is called *prompt injection*. Now the model has no way to change anything, whatever it reads.
+
+**Waiting without a running program.** `interrupt()` saves the state in Postgres and ends the program. The approval starts a new one, which reads the state and goes on. The same trick helps when the free quota is used up.
+
+**Safe to repeat.** If the program dies in the middle of a repair, it does the step again. That is fine, because each repair *sets* a value and does not *add* something. The word for this is *idempotent*.
+
+**Testing without the model.** `ScriptedModel` plays back prepared answers, also bad ones: invented quotes, unknown services, only talk. So the tests are free, fast and always the same.
+
+**Check yourself**
+1. What does the model decide, and what does our code decide?
+2. The agent quotes a real log line but names the wrong cause. Does the check notice?
+3. Why does an approval contain an id and not only "yes"?
+4. Why is "set copies to 1" safe to repeat, and "add one copy" not?

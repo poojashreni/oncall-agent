@@ -1,0 +1,26 @@
+# The account of the fix runner. Used only after a person has approved one exact change.
+# It can change three services and two passwords in the shop. Nothing can be deleted.
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: oncall-fixer, namespace: monitoring }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: oncall-fixer, namespace: shop }
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [storefront, catalog, orders]
+    verbs: [get, patch]
+  - { apiGroups: [apps], resources: [replicasets], verbs: [list] }
+  - { apiGroups: [""], resources: [secrets], resourceNames: [shop-db], verbs: [get] }
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [catalog-db, orders-db]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: oncall-fixer, namespace: shop }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: oncall-fixer }
+subjects: [{ kind: ServiceAccount, name: oncall-fixer, namespace: monitoring }]

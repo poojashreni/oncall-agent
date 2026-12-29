@@ -1,4 +1,4 @@
-"""Needs the shop, the monitoring, scripts/reader-access.sh and scripts/agent-db-up.sh."""
+"""Needs the shop, the monitoring, scripts/agent-access.sh and scripts/agent-db-up.sh."""
 
 import asyncio
 import json
@@ -7,7 +7,7 @@ import pytest
 from mcp import Client, StdioServerParameters
 
 from faults.cluster import ROOT
-from oncall.access import ACCESS_FILE, AccessError, connect
+from oncall.access import ACCESS_FOLDER, AccessError, connect
 
 pytestmark = pytest.mark.integration
 
@@ -78,4 +78,5 @@ def test_the_account_cannot_change_anything():
 
 
 def test_the_access_file_is_private():
-    assert ACCESS_FILE.stat().st_mode & 0o077 == 0
+    for name in ("reader", "fixer"):
+        assert (ACCESS_FOLDER / f"{name}.json").stat().st_mode & 0o077 == 0

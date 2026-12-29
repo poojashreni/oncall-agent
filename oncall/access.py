@@ -1,14 +1,15 @@
-"""The only way to the cluster: "get" requests with the read-only account."""
+"""The way to the cluster. The reader account can only look, the fixer can change a little."""
 
 import base64
 import json
 import ssl
 from pathlib import Path
+from typing import Literal
 
 import httpx
 
-ACCESS_FILE = Path(__file__).parents[1] / ".access" / "reader.json"
-RENEW = "run scripts/reader-access.sh"
+ACCESS_FOLDER = Path(__file__).parents[1] / ".access"
+RENEW = "run scripts/agent-access.sh"
 
 
 class AccessError(Exception):
@@ -20,8 +21,16 @@ class Cluster:
         self._client = client
 
     def get(self, path: str, **params) -> httpx.Response:
+        return self._send("GET", path, params=params)
+
+    def patch(self, path: str, change: dict) -> httpx.Response:
+        """Change only the named parts. Kubernetes refuses this for the reader account."""
+        headers = {"Content-Type": "application/strategic-merge-patch+json"}
+        return self._send("PATCH", path, headers=headers, content=json.dumps(change))
+
+    def _send(self, method: str, path: str, **details) -> httpx.Response:
         try:
-            response = self._client.get(path, params=params)
+            response = self._client.request(method, path, **details)
         except httpx.HTTPError as error:
             raise AccessError(f"the cluster does not answer ({type(error).__name__})") from error
         if response.status_code in (401, 403):
@@ -29,10 +38,11 @@ class Cluster:
         return response
 
 
-def connect() -> Cluster:
-    if not ACCESS_FILE.exists():
+def connect(account: Literal["reader", "fixer"] = "reader") -> Cluster:
+    file = ACCESS_FOLDER / f"{account}.json"
+    if not file.exists():
         raise AccessError(f"no access file yet: {RENEW}")
-    access = json.loads(ACCESS_FILE.read_text())
+    access = json.loads(file.read_text())
     client = httpx.Client(
         base_url=access["server"],
         headers={"Authorization": f"Bearer {access['token']}"},
