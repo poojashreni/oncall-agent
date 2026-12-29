@@ -39,7 +39,11 @@ class Fix(BaseModel):
     setting: str | None = Field(None, description="restore_setting: name of the setting")
     replicas: int | None = Field(None, description="set_replicas: number of copies, 1 to 3")
     resource: Literal["memory", "cpu"] | None = Field(None, description="set_limit only")
-    value: str | None = Field(None, description="set_limit: for example 160Mi or 500m")
+    value: str | None = Field(
+        None,
+        description="set_limit: for example 160Mi or 500m. Take the earlier limit that worked. "
+        "If none is known, at least 1.5 times the normal use",
+    )
 
 
 class FixProblem(Exception):

@@ -62,8 +62,9 @@ POD = {
 SERVICE = {"spec": {"ports": [{"port": 8000, "targetPort": 8000}]}}
 
 
-def replica_set(image, revision):
-    template = {"spec": {"containers": [{"image": image}]}}
+def replica_set(image, revision, memory="48Mi"):
+    container = {"image": image, "resources": {"limits": {"memory": memory, "cpu": "500m"}}}
+    template = {"spec": {"containers": [container]}}
     return {
         "metadata": {"annotations": {"deployment.kubernetes.io/revision": str(revision)}},
         "spec": {"template": template},
@@ -131,6 +132,12 @@ def test_details_hide_secrets_and_the_healthy_settings():
     assert "HEALTHY-SETTINGS" not in str(details)
     assert details["limits"]["memory"] == "48Mi"
     assert details["previous_image"] == "oncall-shop:v1"
+
+
+def test_details_show_earlier_limits_the_newest_first():
+    history = [replica_set("x", n, m) for n, m in enumerate(["160Mi", "64Mi", "160Mi", "48Mi"])]
+    details = tools(replicasets={"items": history}).get_service_details("catalog")
+    assert [limits["memory"] for limits in details["earlier_limits"]] == ["160Mi", "64Mi"]
 
 
 def test_unknown_service_lists_the_right_names():

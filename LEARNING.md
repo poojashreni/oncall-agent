@@ -291,6 +291,8 @@ uv run python -m evals.guide_search
 | It said "healthy", but the form was refused three times, each time for another reason | Ours | Name everything that is missing at once |
 | It blamed memory in a shop that was fine again | Partly ours: the tool added the old and the new copy during a restart, 229 MiB with a limit of 160 | Show the copy that uses most, and explain "healthy" better |
 
+**The first approval by a person.** The agent wanted to raise a memory limit from 48Mi to 64Mi. The cause was right, and the repair worked. But afterwards the service used about 60 of its 64 MiB, so the next busy hour could have stopped it again. "Healthy after two minutes" is not the same as "well repaired". Now the agent also sees earlier limits, and in the next run it suggested 160Mi, the value that had worked before.
+
 The lesson: read the saved steps before you blame the model. A misleading number from a tool leads to a wrong diagnosis with a real quote, and the evidence check cannot notice that.
 
 **Check yourself**

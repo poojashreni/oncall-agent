@@ -86,10 +86,17 @@ class Tools:
         network = self._cluster.get(f"{SHOP}/services/{service}")
         ports = network.json()["spec"]["ports"] if network.is_success else []
         resources = container.get("resources", {})
+        limits, history = resources.get("limits", {}), self._history(service)
+        images = (c["image"] for c in history if c["image"] != container["image"])
+        earlier_limits: list[dict] = []
+        for older in history:
+            known = older.get("resources", {}).get("limits", {})
+            if known not in (limits, *earlier_limits):
+                earlier_limits.append(known)
         return {
             "name": service,
             "image": container["image"],
-            "previous_image": self._previous_image(service, container["image"]),
+            "previous_image": next(images, None),
             "last_changed": _last_changed(deployment),
             "wanted": deployment["spec"]["replicas"],
             "ready": deployment["status"].get("readyReplicas", 0),
@@ -104,7 +111,8 @@ class Tools:
             else None,
             "command": redact(" ".join(container.get("command", []))),
             "settings": {e["name"]: _setting(e) for e in container.get("env", [])},
-            "limits": resources.get("limits", {}),
+            "limits": limits,
+            "earlier_limits": earlier_limits,
             "requests": resources.get("requests", {}),
             "container_ports": [p["containerPort"] for p in container.get("ports", [])],
             "service_ports": [
@@ -238,11 +246,10 @@ class Tools:
         pods = self._items(f"{SHOP}/pods", labelSelector=f"app={service}")
         return sorted(pods, key=lambda p: p["metadata"]["creationTimestamp"], reverse=True)
 
-    def _previous_image(self, service: str, image: str) -> str | None:
-        """Which other image the service ran before."""
+    def _history(self, service: str) -> list[dict]:
+        """The container as it was in every version still known, the newest first."""
         sets = self._items(f"{APPS}/replicasets", labelSelector=f"app={service}")
-        images = [_container(s)["image"] for s in newest_first(sets)]
-        return next((i for i in images if i != image), None)
+        return [_container(s) for s in newest_first(sets)]
 
 
 def newest_first(replica_sets: list[dict]) -> list[dict]:
