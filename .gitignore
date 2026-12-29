@@ -11,3 +11,4 @@ dist/
 docs/superpowers/
 .DS_Store
 .access/
+.models/

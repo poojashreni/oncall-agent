@@ -1,0 +1,21 @@
+# The agent's own database. Separate from the shop and outside Kubernetes, so that the agent
+# still works when the shop is broken. Started by scripts/agent-db-up.sh
+name: oncall-agent
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: oncall
+      POSTGRES_USER: oncall
+      POSTGRES_PASSWORD: ${ONCALL_DB_PASSWORD:-local-demo-only}
+    ports: ["127.0.0.1:5433:5432"]
+    volumes: ["data:/var/lib/postgresql/data"]
+    mem_limit: 200m
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "oncall"]
+      interval: 2s
+      retries: 20
+
+volumes:
+  data:

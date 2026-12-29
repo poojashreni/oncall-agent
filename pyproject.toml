@@ -25,7 +25,11 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = ["pytest", "ruff"]
 # The agent side. Not part of the shop image.
-agent = ["mcp"]
+agent = [
+    "fastembed>=0.10.0",
+    "mcp",
+    "pgvector>=0.5.1",
+]
 
 [tool.uv]
 default-groups = ["dev", "agent"]

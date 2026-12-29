@@ -2,7 +2,7 @@
 
 A small web shop runs on Kubernetes and gets broken on purpose. An AI agent finds the cause, shows its evidence and suggests a fix, and changes nothing until a person approves.
 
-**Status: early build.** Ready now: the demo shop, running in Docker and on a local Kubernetes, with metrics and traces, a program that breaks and restores it, and a read-only MCP server to investigate it. Not built yet: the agent and its evaluation.
+**Status: early build.** Ready now: the demo shop, running in Docker and on a local Kubernetes, with metrics and traces, a program that breaks and restores it, a read-only MCP server to investigate it, and a search over repair guides. Not built yet: the agent and its evaluation.
 
 ## The demo shop
 
@@ -36,6 +36,7 @@ Tested with OrbStack on an M1 Mac. The scripts use the `orbstack` cluster unless
 ./scripts/monitoring-up.sh          # Prometheus and Jaeger
 ./scripts/shop-up.sh                # build and start the shop
 ./scripts/reader-access.sh          # read-only account, needed by the live tests
+./scripts/agent-db-up.sh            # repair guides, needed by the live tests
 ./scripts/forward.sh                # leave this open
 uv run pytest -m integration        # in a second terminal
 ./scripts/shop-down.sh              # remove the shop
@@ -59,14 +60,29 @@ A fault counts only when customers feel it for at least 8 seconds. Nothing in th
 
 ## Investigate it with any MCP app
 
-The MCP server gives an AI app six read-only tools: `list_services`, `get_service_details`, `get_events`, `get_logs`, `get_metrics` and `get_traces`.
+The MCP server gives an AI app seven read-only tools: `list_services`, `get_service_details`, `get_events`, `get_logs`, `get_metrics`, `get_traces` and `search_guides`.
 
 ```bash
 ./scripts/reader-access.sh              # create the read-only account, renew every 24 hours
+./scripts/agent-db-up.sh                # Postgres with pgvector, and the repair guides
 uv run python -m oncall.server          # the command an MCP app starts, see .mcp.json
 ```
 
 It uses its own Kubernetes account, which cannot read Secrets, change anything or run commands in a pod. Kubernetes enforces this, not only the code. Values that look secret are also removed from every answer.
+
+### Searching the repair guides
+
+`guides/` holds 15 short guides on how to confirm and fix common faults. They describe faults in general and never name a service of this shop. The search joins two rankings in one SQL query: matching words, where rare words count more, and embeddings from a small local model (`bge-small-en-v1.5`, 64 MB, downloaded on first use). It needs no API key.
+
+Right guide found, on 15 questions that were not used to make choices:
+
+| Search | First place | In the first three |
+|---|---|---|
+| Words only | 9 of 15 | 14 of 15 |
+| Embeddings only | 7 of 15 | 11 of 15 |
+| **Both (used)** | **10 of 15** | **14 of 15** |
+
+Measure again with `uv run python -m evals.guide_search`. This is a small test, and the guides and the questions have the same author, so real questions may be harder. The numbers come from the second run on these questions. An earlier version without the weight for rare words had 12 and 15 of 15 here, but was worse on the 25 questions used for choosing, so it was not kept.
 
 ## Licence
 

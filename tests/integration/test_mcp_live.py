@@ -1,4 +1,4 @@
-"""Needs the shop, the monitoring and scripts/reader-access.sh."""
+"""Needs the shop, the monitoring, scripts/reader-access.sh and scripts/agent-db-up.sh."""
 
 import asyncio
 import json
@@ -35,15 +35,18 @@ def test_a_real_client_can_use_every_tool():
         ("get_events", {}),
         ("get_logs", {"service": "catalog", "lines": 5}),
         ("get_metrics", {"service": "catalog", "metric": "requests_per_second"}),
+        ("search_guides", {"question": "the pod was OOMKilled"}),
         ("get_traces", {"kind": "failed"}),
     )
-    assert len(names) == 6
+    assert len(names) == 7
     assert not any(answer.is_error for answer in answers)
-    services, details, _, logs, metrics, _ = (json.loads(a.content[0].text) for a in answers)
+    services, details, _, logs, metrics, found, _ = (json.loads(a.content[0].text) for a in answers)
     assert {s["name"] for s in services["services"]} >= {"storefront", "catalog", "orders", "db"}
     assert details["settings"]["DB_PASSWORD"] == "(from secret catalog-db)"
     assert '"service": "catalog"' in logs["log"]
     assert metrics["points"]
+    assert "memory-limit-too-low" in [guide["guide"] for guide in found["guides"]]
+    assert "not evidence" in found["note"]
 
 
 def test_a_wrong_question_gets_a_helpful_answer():

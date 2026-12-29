@@ -213,3 +213,43 @@ uv run python -m faults restore
 1. What does MCP give you that a normal Python function does not?
 2. The code only reads. Why does the account need to be read-only too?
 3. Why is "no data" a dangerous answer for an AI?
+
+## 5. Repair guides and search (RAG)
+
+**Code:** `oncall/guides.py` | **Guides:** `guides/` | **Measurement:** `evals/`
+
+**What this adds.** So far the agent can look at the shop, but it has no experience. The guides are that experience: "if you see this, check that, then fix it like this". *RAG* (retrieval-augmented generation) means: first find the fitting text, then give it to the language model. This stage builds the finding. The model comes in stage 6.
+
+**Two ways to search**
+
+| | Finds | Weak when |
+|---|---|---|
+| **Words** | Exact terms such as `OOMKilled` | You use other words: "cannot log in" instead of "authentication failed" |
+| **Embeddings** | Similar meaning | Exact technical terms matter |
+
+An *embedding* turns a text into 384 numbers. Texts with a similar meaning get similar numbers. *pgvector* is a Postgres extension that stores such numbers and sorts by distance.
+
+**Joining both.** The scores have different scales, so adding them makes no sense. We use only the *places*: a guide gets 1 / (60 + place) from each list. This is called *reciprocal rank fusion*.
+
+**The bug that taught us most.** "The pod was OOMKilled" found the wrong guide. Postgres' own ranking gives the common word "pod" as much weight as the rare word "oomkilled". Now a word counts more the fewer guides contain it. This idea is called *IDF*, and it is part of the well-known BM25 method.
+
+**Measuring honestly.** 25 questions were for choosing between versions, 15 only for reporting. The new version won clearly on the first group (24 instead of 22 in first place) but lost a little on the second (10 instead of 12). We kept it, because choosing by the report group would make that number worthless. With 15 questions, a difference of two is mostly chance.
+
+**Small decisions**
+- No vector index: with 15 guides, comparing all of them is instant and exact. An index pays off with many thousands of rows.
+- Guides are not cut into pieces. Each one is short enough for the model to read whole.
+- The database is outside Kubernetes, so the guides still work when the shop is broken.
+- The search always returns three guides, even if none fits. The answer therefore says that guides are advice, not evidence.
+
+**Try it** (in `Projects/oncall-agent`)
+
+```bash
+./scripts/agent-db-up.sh
+uv run python -c "from oncall.guides import search; print([g['title'] for g in search('requests are slow since the release')])"
+uv run python -m evals.guide_search
+```
+
+**Check yourself**
+1. Give one question where word search wins and one where embeddings win.
+2. Why do we add places and not scores?
+3. Why did we keep a version that scored lower on the report questions?

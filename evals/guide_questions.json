@@ -1,0 +1,166 @@
+{
+  "choose": [
+    {
+      "guide": "wrong-database-password",
+      "question": "FATAL: password authentication failed for user \"shop\""
+    },
+    {
+      "guide": "memory-limit-too-low",
+      "question": "container keeps getting killed with exit code 137"
+    },
+    {
+      "guide": "wrong-image-version",
+      "question": "new pod is stuck in ImagePullBackOff"
+    },
+    {
+      "guide": "wrong-port",
+      "question": "pod is ready but clients get connection refused"
+    },
+    {
+      "guide": "missing-setting",
+      "question": "CrashLoopBackOff, log says Field required"
+    },
+    {
+      "guide": "broken-health-check",
+      "question": "readiness probe failed with statuscode 404"
+    },
+    {
+      "guide": "slow-database-query",
+      "question": "one SELECT in the trace takes 1.8 seconds since the last release"
+    },
+    {
+      "guide": "too-few-database-connections",
+      "question": "sorry, too many clients already"
+    },
+    {
+      "guide": "service-switched-off",
+      "question": "deployment has 0 replicas and no pods"
+    },
+    {
+      "guide": "cpu-limit-too-low",
+      "question": "cpu usage is constantly at the limit and everything is slow"
+    },
+    {
+      "guide": "error-comes-from-another-service",
+      "question": "502 from a service that is itself healthy"
+    },
+    {
+      "guide": "memory-leak",
+      "question": "memory grows for hours until the process dies"
+    },
+    {
+      "guide": "wrong-service-address",
+      "question": "Name or service not known when calling the other service"
+    },
+    {
+      "guide": "database-disk-full",
+      "question": "could not extend file: No space left on device"
+    },
+    {
+      "guide": "nothing-is-wrong",
+      "question": "all services ready, no errors, but an alert fired"
+    },
+    {
+      "guide": "memory-limit-too-low",
+      "question": "the pod was OOMKilled"
+    },
+    {
+      "guide": "wrong-database-password",
+      "question": "the service is not ready and its log shows that authentication failed"
+    },
+    {
+      "guide": "wrong-image-version",
+      "question": "the new pod of the service does not start, the event says ErrImagePull"
+    },
+    {
+      "guide": "missing-setting",
+      "question": "the pod stops after every start and the log names a required value"
+    },
+    {
+      "guide": "broken-health-check",
+      "question": "the pod is running but never ready, the probe asks for a path that does not exist"
+    },
+    {
+      "guide": "slow-database-query",
+      "question": "requests to the service are slow, the trace shows a long database step"
+    },
+    {
+      "guide": "too-few-database-connections",
+      "question": "some requests fail because the service waits too long for a connection to the database"
+    },
+    {
+      "guide": "service-switched-off",
+      "question": "requests to the service fail and there is no pod for it"
+    },
+    {
+      "guide": "cpu-limit-too-low",
+      "question": "all requests of the service are slow and its cpu is at the limit"
+    },
+    {
+      "guide": "database-disk-full",
+      "question": "requests that write to the database fail, the log says no space left"
+    }
+  ],
+  "report": [
+    {
+      "guide": "wrong-database-password",
+      "question": "the app cannot log in to postgres since the credentials were rotated"
+    },
+    {
+      "guide": "memory-limit-too-low",
+      "question": "OOMKilled a few seconds after start"
+    },
+    {
+      "guide": "wrong-image-version",
+      "question": "rollout does not finish, tag not found in the registry"
+    },
+    {
+      "guide": "wrong-port",
+      "question": "service forwards to 8080 while the app listens on 8000"
+    },
+    {
+      "guide": "missing-setting",
+      "question": "process exits immediately, pydantic validation error for an environment variable"
+    },
+    {
+      "guide": "broken-health-check",
+      "question": "Kubernetes restarts the container regularly although the application log looks fine"
+    },
+    {
+      "guide": "slow-database-query",
+      "question": "product list needs several seconds, database is busy after a deployment"
+    },
+    {
+      "guide": "too-few-database-connections",
+      "question": "PoolTimeout: couldn't get a connection after 1.50 sec"
+    },
+    {
+      "guide": "service-switched-off",
+      "question": "nobody is running this component any more, somebody scaled it down"
+    },
+    {
+      "guide": "cpu-limit-too-low",
+      "question": "every endpoint is sluggish and startup takes a minute, no errors in the log"
+    },
+    {
+      "guide": "error-comes-from-another-service",
+      "question": "upstream call failed, which component is really broken?"
+    },
+    {
+      "guide": "memory-leak",
+      "question": "crashes every three hours, usage goes up like a staircase"
+    },
+    {
+      "guide": "wrong-service-address",
+      "question": "httpx.ConnectError: nodename nor servname provided, or not known"
+    },
+    {
+      "guide": "database-disk-full",
+      "question": "customers can browse but inserts fail"
+    },
+    {
+      "guide": "nothing-is-wrong",
+      "question": "error rate is zero and latency is normal, is this a false alarm?"
+    }
+  ]
+}
