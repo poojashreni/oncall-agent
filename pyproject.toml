@@ -1,0 +1,31 @@
+[project]
+name = "shop"
+version = "0.1.0"
+description = "On-call incident agent, with a demo shop on Kubernetes that it investigates"
+readme = "README.md"
+authors = [{ name = "Pooja Shreni Addisherla", email = "poojaa0802@gmail.com" }]
+requires-python = ">=3.12"
+dependencies = ["fastapi", "httpx", "psycopg[binary,pool]", "pydantic-settings", "uvicorn"]
+
+[build-system]
+requires = ["uv_build>=0.12.5,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = ["pytest", "ruff"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-m 'not integration'"
+markers = ["integration: needs the running shop on http://localhost:8080"]
+filterwarnings = [
+    # Starlette now prefers httpx2 for its test client; the shop itself uses httpx.
+    "ignore:Using `httpx` with `starlette.testclient`",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

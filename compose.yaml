@@ -1,0 +1,49 @@
+# The shop without Kubernetes, for quick local checks: docker compose up --build
+name: oncall-shop
+
+x-shop: &shop
+  image: oncall-shop:dev
+  pull_policy: never # built once, by the storefront below
+  mem_limit: 160m
+  restart: unless-stopped
+
+x-db-settings: &db-settings
+  DB_HOST: db
+  DB_NAME: shop
+  DB_USER: shop
+  DB_PASSWORD: ${SHOP_DB_PASSWORD:-local-demo-only}
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: shop
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: ${SHOP_DB_PASSWORD:-local-demo-only}
+    volumes: ["./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro"]
+    mem_limit: 160m
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "shop"]
+      interval: 3s
+      retries: 10
+
+  catalog:
+    <<: *shop
+    command: uvicorn --factory shop.catalog:main --host 0.0.0.0 --port 8000 --no-access-log
+    environment: *db-settings
+
+  orders:
+    <<: *shop
+    command: uvicorn --factory shop.orders:main --host 0.0.0.0 --port 8000 --no-access-log
+    environment: { <<: *db-settings, CATALOG_URL: "http://catalog:8000" }
+
+  storefront:
+    <<: *shop
+    build: { context: ., dockerfile: docker/shop.Dockerfile }
+    environment: { CATALOG_URL: "http://catalog:8000", ORDERS_URL: "http://orders:8000" }
+    ports: ["127.0.0.1:8080:8000"]
+
+  traffic:
+    <<: *shop
+    command: python -m shop.traffic
+    environment: { STOREFRONT_URL: "http://storefront:8000" }
