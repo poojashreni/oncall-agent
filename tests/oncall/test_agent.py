@@ -1,10 +1,11 @@
 import asyncio
+from typing import get_args
 
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
-from oncall.agent import MAX_TOOL_CALLS, build_graph, start
+from oncall.agent import CAUSES, MAX_TOOL_CALLS, Cause, Diagnosis, build_graph, start
 from oncall.fixes import Change, FixProblem
 from tests.oncall.scripted import ScriptedModel, call, says
 
@@ -210,3 +211,15 @@ def test_a_tool_error_is_shown_to_the_model():
     config = {"configurable": {"thread_id": "x"}}
     asyncio.run(graph.ainvoke(start("x", "a"), config))
     assert any("unknown service" in str(m.content) for m in run.model.seen[1])
+
+
+def test_a_fix_without_a_service_belongs_to_the_service_with_the_fault():
+    given = {"outcome": "fault", "service": "catalog", "cause": "wrong_port", "explanation": "x"}
+    given |= {"evidence": [{"result": "E1", "quote": "port"}], "fix": {"kind": "correct_port"}}
+    assert Diagnosis.model_validate(given).fix.service == "catalog"
+    given["fix"]["service"] = "orders"
+    assert Diagnosis.model_validate(given).fix.service == "orders"
+
+
+def test_every_cause_is_explained():
+    assert all(cause in CAUSES for cause in get_args(Cause))

@@ -51,10 +51,29 @@ export interface Incident extends IncidentRow {
   tokens: number;
 }
 
+interface Answer {
+  right: boolean;
+  outcome: "fault" | "healthy" | "unknown";
+  service: string | null;
+  cause: string | null;
+}
+
+export interface EvaluationResult {
+  model: string;
+  lines: { name: string; agent: string; one_question: string }[];
+  cases: {
+    name: string;
+    service: string | null;
+    cause: string | null;
+    agent: Answer;
+    one_question: Answer;
+  }[];
+}
+
 async function send<T>(path: string, body?: unknown): Promise<T> {
   let answer: Response;
   try {
-    answer = await fetch(`/api/incidents${path}`, body === undefined ? undefined : {
+    answer = await fetch(`/api${path}`, body === undefined ? undefined : {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -70,10 +89,11 @@ async function send<T>(path: string, body?: unknown): Promise<T> {
 }
 
 export const api = {
-  list: () => send<IncidentRow[]>(""),
-  get: (id: string) => send<Incident>(`/${id}`),
-  open: (alert: string) => send<{ id: string }>("", { alert }),
-  goOn: (id: string) => send(`/${id}/continue`, {}),
+  evaluation: () => send<EvaluationResult | null>("/evaluation"),
+  list: () => send<IncidentRow[]>("/incidents"),
+  get: (id: string) => send<Incident>(`/incidents/${id}`),
+  open: (alert: string) => send<{ id: string }>("/incidents", { alert }),
+  goOn: (id: string) => send(`/incidents/${id}/continue`, {}),
   decide: (id: string, decision: "approve" | "reject", changeId: string) =>
-    send(`/${id}/decision`, { decision, change_id: changeId }),
+    send(`/incidents/${id}/decision`, { decision, change_id: changeId }),
 };

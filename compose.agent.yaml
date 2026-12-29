@@ -12,6 +12,7 @@ services:
     ports: ["127.0.0.1:5433:5432"]
     volumes: ["data:/var/lib/postgresql/data"]
     mem_limit: 200m
+    restart: unless-stopped # also after a restart of the computer
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "oncall"]
       interval: 2s

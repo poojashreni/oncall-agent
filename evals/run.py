@@ -113,8 +113,25 @@ async def answer(world: World, first_look: list, max_tool_calls: int, repair: bo
     }
 
 
+class NotFair(Exception):
+    """Something around the agent is broken, so the case says nothing about the agent."""
+
+
+async def check_surroundings(world: World) -> None:
+    for name, arguments in (
+        ("list_services", {}),
+        ("search_guides", {"question": "database"}),
+        ("get_metrics", {"service": "storefront", "metric": "memory"}),
+        ("get_traces", {"kind": "slow"}),
+    ):
+        text = await world.call_tool(name, arguments)
+        if text.startswith("Error"):
+            raise NotFair(f"{name} does not work: {text}")
+
+
 async def one_case(case: Case, world: World, repair: bool) -> dict:
     """The shop is already broken. Returns the row for the results."""
+    await check_surroundings(world)
     snapshot = {}
     for name, arguments in snapshot_calls():
         snapshot[(name, json.dumps(arguments))] = await world.call_tool(name, arguments)
@@ -126,6 +143,7 @@ async def one_case(case: Case, world: World, repair: bool) -> dict:
     # First the one question: the agent may repair the shop, and then no fix would fit any more.
     one_question = await answer(fixed, snapshot_calls(), 0, repair=False)
     agent = await answer(world, FIRST_LOOK, MAX_TOOL_CALLS, repair)
+    await check_surroundings(world)
     return {
         "case": case.name,
         "service": case.service,
@@ -147,18 +165,23 @@ def prepare(case: Case) -> None:
 
 
 def code_version() -> tuple[str, bool]:
+    """The last commit, and whether the code is still the same. New results do not count."""
+
     def git(*args: str) -> str:
         return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout
 
-    return git("rev-parse", "--short", "HEAD").strip(), not git("status", "--porcelain").strip()
+    return git("rev-parse", "--short", "HEAD").strip(), not git(
+        "status", "--porcelain", "--", ".", ":!evals/results"
+    ).strip()
 
 
 def choose(part: str, version: str, clean: bool, done: list[dict]) -> list[Case]:
     """Protects the test set: one version of the agent, every case once."""
     if part != "test":
-        return [
-            c for c in ALL_CASES.values() if not c.test_set and (part != "trial" or c.name in TRIAL)
-        ]
+        cases = [case for case in ALL_CASES.values() if not case.test_set]
+        finished = already_done(version, clean, done)
+        wanted = [c for c in cases if part == "tuning" or c.name in TRIAL]
+        return [case for case in wanted if case.name not in finished]
     if not clean:
         raise SystemExit("commit your changes first: the score must belong to one version")
     if any(row["version"] != version for row in done):
@@ -166,6 +189,13 @@ def choose(part: str, version: str, clean: bool, done: list[dict]) -> list[Case]
     cases = [case for case in ALL_CASES.values() if case.test_set]
     random.Random(8).shuffle(cases)  # so that similar cases do not follow each other
     return [case for case in cases if case.name not in {row["case"] for row in done}]
+
+
+def already_done(version: str, clean: bool, done: list[dict]) -> set[str]:
+    """Finished cases of exactly this version. After any change, all count as new."""
+    if not clean or any(row["version"] != version for row in done):
+        return set()
+    return {row["case"] for row in done}
 
 
 def save(part: str, row: dict) -> None:
@@ -183,7 +213,7 @@ def save(part: str, row: dict) -> None:
 async def main(part: str, repair: bool) -> None:
     version, clean = code_version()
     cases = choose(part, version, clean, read(part))
-    if part != "test":
+    if part != "test" and not already_done(version, clean, read(part)):
         (RESULTS / f"{part}.jsonl").unlink(missing_ok=True)
     print(f"{len(cases)} cases, about {len(cases) * 5} minutes", flush=True)
     model = real_model()
@@ -206,6 +236,8 @@ async def main(part: str, repair: bool) -> None:
             save(part, row)
             verdict = "right" if right(row, row["agent"]) else "wrong"
             print(f"{number}/{len(cases)} {case.name}: agent {verdict}", flush=True)
+    except NotFair as error:
+        raise SystemExit(f"This case was not counted. {error}") from error
     except Exception as error:
         if not quota_used_up(error):
             raise

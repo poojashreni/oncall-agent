@@ -64,6 +64,23 @@ def test_the_test_set_is_protected():
         assert len(cases) == number and not any(case.test_set for case in cases)
 
 
+def test_an_interrupted_tuning_run_continues_only_for_the_same_version():
+    done = [{"case": "low-cpu", "version": "abc"}]
+    assert len(run.choose("tuning", "abc", True, done)) == 9
+    assert len(run.choose("tuning", "new", True, done)) == 10
+    assert len(run.choose("tuning", "abc", False, done)) == 10
+
+
+@pytest.mark.parametrize("broken", ["search_guides", "list_services"])
+def test_a_case_does_not_count_if_a_tool_is_broken(broken):
+    async def call_tool(name, arguments):
+        return "Error: not available" if name == broken else "fine"
+
+    world = run.World(ScriptedModel(answers=[]), TOOLS, call_tool, Fixes(), None)
+    with pytest.raises(run.NotFair, match=broken):
+        asyncio.run(run.one_case(ALL_CASES["wrong-password"], world, repair=False))
+
+
 def test_the_comparison_sees_everything_at_once_and_has_no_tools():
     asked = []
 
@@ -102,3 +119,11 @@ def test_the_suggested_repair_is_carried_out_if_wanted():
     world = run.World(model, TOOLS, call_tool, fixes, healthy)
     result = asyncio.run(run.one_case(ALL_CASES["wrong-password"], world, repair=True))
     assert result["agent"]["repaired"] is True and len(fixes.applied) == 1
+
+
+def test_the_dashboard_gets_every_case():
+    rows = [row(said(), one_question=said(service="orders"), model="m")]
+    shown = score.overview(rows)
+    assert shown["cases"][0]["agent"]["right"] and not shown["cases"][0]["one_question"]["right"]
+    assert shown["lines"][0]["agent"].startswith("1 of 1")
+    assert score.overview([]) is None

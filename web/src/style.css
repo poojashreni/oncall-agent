@@ -102,6 +102,18 @@ header h2 { margin-bottom: 0.25rem; }
 .approve { border-color: var(--act); background: var(--act); color: #fff; }
 .approve:hover:not(:disabled) { background: #173fb0; }
 
+/* Evaluation */
+.evaluation { grid-column: 1 / -1; display: grid; gap: 1rem; max-width: 60rem; min-width: 0; }
+.evaluation > p { max-width: 42rem; }
+.evaluation h3 { margin-top: 1rem; }
+table { width: 100%; border-collapse: collapse; background: var(--paper); border-radius: 10px; }
+th, td { padding: 0.5rem 1rem; text-align: left; vertical-align: top; font-weight: 400; }
+thead th { font-weight: 650; }
+tbody tr { border-top: 1px solid var(--line); }
+td { font-variant-numeric: tabular-nums; }
+.right { color: var(--good); }
+.wrong { color: var(--bad); }
+
 /* Steps: a real sequence, so it is drawn as one */
 .steps { grid-column: 1; }
 .steps ol { margin-top: 0.75rem; border-left: 2px solid var(--line); }

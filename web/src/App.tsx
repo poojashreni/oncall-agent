@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, type Incident, type IncidentRow } from "./api";
+import { Evaluation } from "./Evaluation";
 import { Finding } from "./Finding";
 import { Steps } from "./Steps";
 import { STATUS, when } from "./words";
 
+const EVALUATION = "evaluation";
 const fromAddress = () => location.hash.slice(1) || null;
 
 export function App() {
@@ -18,10 +20,11 @@ export function App() {
     return () => removeEventListener("hashchange", changed);
   }, []);
 
+  const evaluation = selected === EVALUATION;
   const refresh = useCallback(async () => {
     try {
       const list = await api.list();
-      const id = selected ?? list[0]?.id;
+      const id = selected === EVALUATION ? undefined : (selected ?? list[0]?.id);
       const shown = id ? await api.get(id) : null;
       setRows(list);
       setIncident(shown);
@@ -67,6 +70,11 @@ export function App() {
       <aside className="incidents">
         <h1>On-call agent</h1>
         <NewIncident busy={working} onOpen={open} />
+        <nav aria-label="Results">
+          <a href={`#${EVALUATION}`} aria-current={evaluation ? "page" : undefined}>
+            <span className="row-status">How often is it right?</span>
+          </a>
+        </nav>
         <nav aria-label="Incidents">
           {rows?.map((row) => (
             <a
@@ -89,10 +97,11 @@ export function App() {
             {error}
           </p>
         )}
-        {rows?.length === 0 && (
+        {evaluation && <Evaluation />}
+        {!evaluation && rows?.length === 0 && (
           <p className="empty">No incidents yet. Describe what customers notice to start one.</p>
         )}
-        {incident && (
+        {!evaluation && incident && (
           <>
             <header>
               <h2>{incident.alert}</h2>

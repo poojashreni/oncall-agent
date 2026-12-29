@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from evals.score import overview, read
 from oncall.run import ROOT, Agent, NoModel, RunProblem, agent, quota_used_up, real_model
 from oncall.view import view
 
@@ -123,6 +124,11 @@ def create_app(open_agent=real_agent) -> FastAPI:
         must_be_free(needs_model=False)
         in_background(incident, running.decide(incident, wanted.decision, wanted.change_id))
         return {"id": incident}
+
+    @app.get("/api/evaluation")
+    async def evaluation() -> dict | None:
+        """Only the test set: the tuning cases are no fair score."""
+        return overview(read("test"))
 
     if PAGE.exists():
         app.mount("/", StaticFiles(directory=PAGE, html=True))

@@ -59,7 +59,8 @@ def score(rows: list[dict], method: str) -> dict:
     }
 
 
-def table(rows: list[dict]) -> str:
+def lines(rows: list[dict]) -> list[dict]:
+    """One line per measure, with a value for each method."""
     scores = {method: score(rows, method) for method in METHODS}
 
     def share(good: str, total: str):
@@ -71,7 +72,7 @@ def table(rows: list[dict]) -> str:
 
         return show
 
-    lines = {
+    measures = {
         "Right service and right cause": share("right", "broken"),
         "Right service": share("right_service", "broken"),
         "Wrong answer": lambda s: f"{s['wrong']} of {s['broken']}",
@@ -84,9 +85,31 @@ def table(rows: list[dict]) -> str:
         "Model requests per case, median": lambda s: f"{s['typical_requests']}",
         "Tool calls per case, median": lambda s: f"{s['typical_tool_calls']}",
     }
+    return [{"name": n} | {m: f(scores[m]) for m in METHODS} for n, f in measures.items()]
+
+
+def table(rows: list[dict]) -> str:
     text = [f"| | {' | '.join(METHODS.values())} |", "|---|---|---|"]
-    text += [f"| {n} | {' | '.join(f(scores[m]) for m in METHODS)} |" for n, f in lines.items()]
+    text += [f"| {' | '.join(line.values())} |" for line in lines(rows)]
     return "\n".join(text)
+
+
+def overview(rows: list[dict]) -> dict | None:
+    """For the dashboard."""
+    if not rows:
+        return None
+    cases = [
+        {"name": row["case"], "service": row["service"], "cause": row["cause"]}
+        | {
+            method: {
+                "right": right(row, row[method]),
+                **{key: row[method][key] for key in ("outcome", "service", "cause")},
+            }
+            for method in METHODS
+        }
+        for row in rows
+    ]
+    return {"model": rows[0]["model"], "lines": lines(rows), "cases": cases}
 
 
 def by_case(rows: list[dict]) -> str:

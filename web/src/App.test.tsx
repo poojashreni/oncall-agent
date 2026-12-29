@@ -1,7 +1,7 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { Incident } from "./api";
+import type { EvaluationResult, Incident } from "./api";
 import { App } from "./App";
 
 const incident: Incident = {
@@ -39,6 +39,7 @@ const incident: Incident = {
 
 let shown: Incident;
 let refusal: string | null;
+let result: EvaluationResult | null = null;
 const sent: { url: string; body: unknown }[] = [];
 
 beforeEach(() => {
@@ -52,6 +53,7 @@ beforeEach(() => {
       if (refusal) return Response.json({ detail: refusal }, { status: 409 });
       return Response.json({ id: "inc-1" }, { status: 202 });
     }
+    if (url === "/api/evaluation") return Response.json(result);
     return Response.json(url.endsWith("/incidents") ? [shown] : shown);
   });
 });
@@ -115,4 +117,33 @@ test("text from logs is never run as HTML", async () => {
   render(<App />);
   await screen.findByText(evil);
   expect(document.querySelector("img")).toBeNull();
+});
+
+test("the evaluation shows wrong answers as openly as right ones", async () => {
+  const good = { right: true, outcome: "fault", service: "orders", cause: "wrong_port" } as const;
+  result = {
+    model: "some-model",
+    lines: [{ name: "Right service", agent: "1 of 1", one_question: "0 of 1" }],
+    cases: [
+      {
+        name: "x",
+        service: "orders",
+        cause: "wrong_port",
+        agent: good,
+        one_question: { ...good, right: false, service: "catalog" },
+      },
+    ],
+  };
+  location.hash = "#evaluation";
+  render(<App />);
+  await screen.findByText("Said: Wrong port in catalog");
+  await screen.findByText("Right");
+  await screen.findByText("1 of 1");
+});
+
+test("without a test run there is no score", async () => {
+  result = null;
+  location.hash = "#evaluation";
+  render(<App />);
+  await screen.findByText(/has not been run yet/);
 });

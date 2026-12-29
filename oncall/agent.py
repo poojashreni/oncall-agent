@@ -42,6 +42,22 @@ Cause = Literal[
     "other",
 ]
 
+# The same words for the agent and for the comparison in the evaluation.
+CAUSES = """\
+Which cause to choose: name what is wrong, not how it got there and not what it leads to.
+- wrong_database_password: the database refuses the login of a service
+- memory_limit_too_low, cpu_limit_too_low: the limit is too small for normal work
+- wrong_image_version: the image does not exist or cannot start. If a new version starts but has a
+  bug, choose the cause that describes the bug, for example slow_database_query
+- wrong_port: requests are sent to a port on which nobody listens
+- missing_setting: a setting that the service needs is not there
+- broken_health_check: the service works, but its health check asks for the wrong thing
+- slow_database_query: a query itself takes long. Waiting for a free connection is then a result
+- too_few_database_connections: the allowed number is too small, although the queries are fast
+- service_switched_off: no copy of the service is wanted
+- other: none of these
+"""
+
 RULES = """\
 You are the on-call engineer for a small web shop on Kubernetes. An alert came in. Find the cause.
 
@@ -70,7 +86,7 @@ def rules(max_tool_calls: int) -> str:
     else:  # only for the comparison in the evaluation
         look = "Everything you can know about the shop is below. You cannot look any further."
         guides = "Read all of it before you decide."
-    return RULES.format(look=look, guides=guides)
+    return f"{RULES.format(look=look, guides=guides)}\n{CAUSES}"
 
 
 # Looked up for every incident, before the model starts. Not counted as tool calls.
@@ -103,6 +119,9 @@ class Diagnosis(BaseModel):
     def _only_a_fault_has_a_cause(cls, values):
         if isinstance(values, dict) and values.get("outcome") in ("healthy", "unknown"):
             return {k: v for k, v in values.items() if k not in ("service", "cause", "fix")}
+        if isinstance(values, dict) and isinstance(values.get("fix"), dict):
+            # Usually the service with the fault. Models often leave it out.
+            values = values | {"fix": {"service": values.get("service")} | values["fix"]}
         return values
 
     @model_validator(mode="after")
