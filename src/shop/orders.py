@@ -7,6 +7,7 @@ from fastapi import FastAPI, HTTPException
 from shop.config import OrdersSettings
 from shop.logs import setup_logs
 from shop.store import OrderStore
+from shop.telemetry import setup_telemetry, watch
 from shop.web import Id, NewOrder, call, new_app, service_client
 
 
@@ -30,6 +31,7 @@ def create_app(store, catalog, lifespan=None) -> FastAPI:
 
 def main() -> FastAPI:
     setup_logs("orders")
+    setup_telemetry("orders")
     settings = OrdersSettings()
     store = OrderStore(settings)
 
@@ -39,4 +41,4 @@ def main() -> FastAPI:
         yield
         store.close()
 
-    return create_app(store, service_client(settings.catalog_url), lifespan)
+    return watch(create_app(store, service_client(settings.catalog_url), lifespan))

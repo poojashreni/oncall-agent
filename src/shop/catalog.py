@@ -7,6 +7,7 @@ from fastapi import FastAPI, HTTPException
 from shop.config import DbSettings
 from shop.logs import setup_logs
 from shop.store import CatalogStore
+from shop.telemetry import setup_telemetry, watch
 from shop.web import Id, new_app
 
 
@@ -29,6 +30,7 @@ def create_app(store, lifespan=None) -> FastAPI:
 
 def main() -> FastAPI:
     setup_logs("catalog")
+    setup_telemetry("catalog")
     store = CatalogStore(DbSettings())
 
     @asynccontextmanager
@@ -37,4 +39,4 @@ def main() -> FastAPI:
         yield
         store.close()
 
-    return create_app(store, lifespan)
+    return watch(create_app(store, lifespan))

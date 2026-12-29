@@ -2,7 +2,7 @@
 
 A small web shop runs on Kubernetes and gets broken on purpose. An AI agent finds the cause, shows its evidence and suggests a fix, and changes nothing until a person approves.
 
-**Status: early build.** Ready now: the demo shop, running in Docker and on a local Kubernetes. Not built yet: monitoring, planted faults, the agent and its evaluation.
+**Status: early build.** Ready now: the demo shop, running in Docker and on a local Kubernetes, with metrics and traces. Not built yet: planted faults, the agent and its evaluation.
 
 ## The demo shop
 
@@ -33,8 +33,13 @@ The default database password in `compose.yaml` is for local use only. Set `SHOP
 Tested with OrbStack on an M1 Mac. The scripts use the `orbstack` cluster unless you set `KUBE_CONTEXT`. Another cluster also needs the `oncall-shop:v1` image loaded into it.
 
 ```bash
-./scripts/shop-up.sh                                                          # build and start
-kubectl --context orbstack -n shop port-forward svc/storefront 8080:8000      # leave this open
-uv run pytest -m integration                                                  # in a second terminal
-./scripts/shop-down.sh                                                        # remove it all
+./scripts/monitoring-up.sh          # Prometheus and Jaeger
+./scripts/shop-up.sh                # build and start the shop
+./scripts/forward.sh                # leave this open
+uv run pytest -m integration        # in a second terminal
+./scripts/shop-down.sh              # remove the shop
 ```
+
+While `forward.sh` runs: shop on http://localhost:8080/products, metrics on http://localhost:9090, traces on http://localhost:16686.
+
+The shop sends OpenTelemetry data straight to Prometheus and Jaeger. Prometheus also reads memory and CPU from Kubernetes. Every log line of a request carries its `trace_id`.

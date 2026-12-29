@@ -5,6 +5,7 @@ from fastapi import FastAPI
 
 from shop.config import StorefrontSettings
 from shop.logs import setup_logs
+from shop.telemetry import setup_telemetry, watch
 from shop.web import Id, NewOrder, call, new_app, service_client
 
 
@@ -28,5 +29,8 @@ def create_app(catalog: httpx.Client, orders: httpx.Client) -> FastAPI:
 
 def main() -> FastAPI:
     setup_logs("storefront")
+    setup_telemetry("storefront")
     settings = StorefrontSettings()
-    return create_app(service_client(settings.catalog_url), service_client(settings.orders_url))
+    return watch(
+        create_app(service_client(settings.catalog_url), service_client(settings.orders_url))
+    )

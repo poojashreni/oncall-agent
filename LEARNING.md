@@ -82,3 +82,49 @@ kubectl -n shop scale deployment db --replicas=1
 1. You delete a pod and it comes back. Who did that, and why?
 2. The database is off. Why is `catalog` "Running" but 0/1 ready?
 3. Why did customers not notice the broken new version?
+
+## 2. Metrics, traces and logs
+
+**Code:** `src/shop/telemetry.py`, `src/shop/logs.py` | **Setup:** `k8s/monitoring/` | **Scripts:** `scripts/monitoring-up.sh`, `scripts/forward.sh`
+
+**Three kinds of evidence**
+
+| Kind | Question it answers | Where |
+|---|---|---|
+| Metrics | *Is* something wrong, and since when? | Prometheus |
+| Traces | *Where* in the chain does it go wrong? | Jaeger |
+| Logs | *Why*, in the words of the service | Kubernetes |
+
+A good investigation usually goes in that order, and the agent will do the same.
+
+**What OpenTelemetry does.** It is a common standard for sending this data. The shop does not know Prometheus or Jaeger, only two addresses. You could switch to another tool without changing the shop's code.
+
+**How one request stays together.** The storefront gives each request a `trace_id` and passes it on in a header. Every service adds its part under the same number. Our log lines carry it too, so you can jump from a log line to the whole story of that request.
+
+**What we saw with the database off (one run)**
+- `catalog` and `storefront` went from no errors to 100% errors within about 30 seconds.
+- `orders` had **no numbers at all**. It was "not ready", so Kubernetes sent it no requests. Silence is a clue too. An agent that reads "no errors" as "healthy" would be wrong.
+
+**Percentiles.** "p95 = 40 ms" means 95 of 100 requests were faster than that. An average hides the few slow ones. Prometheus estimates it from ranges, so it is not exact: during the outage it said 2.4 seconds while requests really took about 1.5.
+
+**Monitoring must never hurt the shop.** We switched Prometheus and Jaeger off, and the shop stayed just as fast and logged no warnings. My first try at this test was worthless, because the shop was still recovering from another fault. Always start a test from a healthy state.
+
+**Try it** (in `Projects/oncall-agent`, keep `forward.sh` open in its own terminal)
+
+```bash
+./scripts/monitoring-up.sh
+./scripts/shop-up.sh
+./scripts/forward.sh
+```
+
+Open http://localhost:16686, choose `storefront`, and open a `POST /checkout`. Find the database call inside it. Then open http://localhost:9090 and try this, the share of failing requests per service:
+
+```
+sum by (job) (rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[1m]))
+  / sum by (job) (rate(http_server_request_duration_seconds_count[1m]))
+```
+
+**Check yourself**
+1. Customers complain. In which order would you look at metrics, traces and logs, and why?
+2. The database is off and `orders` shows no errors. Why is that not good news?
+3. How does a log line in `catalog` lead you to the customer's request in `storefront`?

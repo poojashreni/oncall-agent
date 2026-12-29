@@ -1,0 +1,55 @@
+# Traces, kept in memory only.
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: jaeger, namespace: monitoring }
+data:
+  config.yaml: |
+    service:
+      extensions: [jaeger_storage, jaeger_query, healthcheckv2]
+      pipelines:
+        traces: { receivers: [otlp], processors: [batch], exporters: [jaeger_storage_exporter] }
+    extensions:
+      healthcheckv2: { use_v2: true, http: { endpoint: "0.0.0.0:13133" } }
+      jaeger_query: { storage: { traces: memory } }
+      jaeger_storage: { backends: { memory: { memory: { max_traces: 5000 } } } }
+    receivers:
+      otlp: { protocols: { http: { endpoint: "0.0.0.0:4318" } } }
+    processors:
+      batch: {}
+    exporters:
+      jaeger_storage_exporter: { trace_storage: memory }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: jaeger, namespace: monitoring }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: jaeger } }
+  template:
+    metadata: { labels: { app: jaeger } }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: { runAsNonRoot: true, runAsUser: 10001 }
+      containers:
+        - name: jaeger
+          image: jaegertracing/jaeger:2.23.0
+          args: [--config, /etc/jaeger/config.yaml]
+          env: [{ name: GOMEMLIMIT, value: 230MiB }]
+          ports: [{ containerPort: 4318 }, { containerPort: 16686 }]
+          readinessProbe: { tcpSocket: { port: 16686 }, periodSeconds: 3 }
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 280Mi }
+          securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: config, mountPath: /etc/jaeger }]
+      volumes: [{ name: config, configMap: { name: jaeger } }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: jaeger, namespace: monitoring }
+spec:
+  selector: { app: jaeger }
+  ports:
+    - { name: otlp, port: 4318 }
+    - { name: web, port: 16686 }

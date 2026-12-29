@@ -5,7 +5,18 @@ description = "On-call incident agent, with a demo shop on Kubernetes that it in
 readme = "README.md"
 authors = [{ name = "Pooja Shreni Addisherla", email = "poojaa0802@gmail.com" }]
 requires-python = ">=3.12"
-dependencies = ["fastapi", "httpx", "psycopg[binary,pool]", "pydantic-settings", "uvicorn"]
+dependencies = [
+    "fastapi",
+    "httpx",
+    "opentelemetry-exporter-otlp-proto-http>=1.46.2",
+    "opentelemetry-instrumentation-fastapi>=0.67b2",
+    "opentelemetry-instrumentation-httpx>=0.67b2",
+    "opentelemetry-instrumentation-psycopg>=0.67b2",
+    "opentelemetry-sdk>=1.46.2",
+    "psycopg[binary,pool]",
+    "pydantic-settings",
+    "uvicorn",
+]
 
 [build-system]
 requires = ["uv_build>=0.12.5,<0.13.0"]

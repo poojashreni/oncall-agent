@@ -17,6 +17,12 @@ if ! kube -n shop get secret shop-db >/dev/null 2>&1; then
     kube -n shop create secret generic shop-db --from-file=password=/dev/stdin
 fi
 kube apply -f k8s/shop/
+# The tag stays v1, so tell Kubernetes when the image behind it changed. Same image: no restart.
+image_id=$(docker image inspect -f '{{.Id}}' oncall-shop:v1)
+for name in catalog orders storefront traffic; do
+  kube -n shop patch deployment "$name" -p \
+    "{\"spec\":{\"template\":{\"metadata\":{\"annotations\":{\"image-id\":\"$image_id\"}}}}}"
+done
 for name in db catalog orders storefront traffic; do
   kube -n shop rollout status "deployment/$name" --timeout=90s
 done

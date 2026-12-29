@@ -17,6 +17,11 @@ spec:
           imagePullPolicy: IfNotPresent
           command: [uvicorn, --factory, "shop.orders:main", --host, 0.0.0.0, --port, "8000", --no-access-log]
           env:
+            - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
+              value: "http://jaeger.monitoring:4318/v1/traces"
+            - name: OTEL_EXPORTER_OTLP_METRICS_ENDPOINT
+              value: "http://prometheus.monitoring:9090/api/v1/otlp/v1/metrics"
+            - { name: OTEL_SEMCONV_STABILITY_OPT_IN, value: http }
             - { name: DB_HOST, value: db }
             - { name: DB_NAME, value: shop }
             - { name: DB_USER, value: shop }

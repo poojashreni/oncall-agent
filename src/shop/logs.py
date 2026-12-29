@@ -5,6 +5,8 @@ import logging
 import sys
 from datetime import UTC, datetime
 
+from shop.telemetry import trace_id
+
 
 class JsonFormatter(logging.Formatter):
     def __init__(self, service: str):
@@ -18,6 +20,8 @@ class JsonFormatter(logging.Formatter):
             "service": self.service,
             "message": record.getMessage(),
         }
+        if current := trace_id():
+            line["trace_id"] = current
         if record.exc_info:
             line["error"] = self.formatException(record.exc_info)
         return json.dumps(line)
