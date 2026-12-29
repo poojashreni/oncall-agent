@@ -118,7 +118,8 @@ def test_invented_quote_is_sent_back():
         ({"service": None}, "service"),
         ({"fix": {"kind": "delete_everything", "service": "catalog"}}, "kind"),
         ({"fix": {"kind": "restart", "service": "db"}}, "only these services"),
-        ({"outcome": "healthy"}, "healthy"),
+        ({"outcome": "healthy", "evidence": []}, "evidence"),
+        ({"service": None, "cause": None, "evidence": []}, "service, cause, evidence"),
     ],
 )
 def test_a_poor_answer_gets_a_reason_and_another_try(wrong, reason):
@@ -148,6 +149,13 @@ def test_after_the_limit_only_an_answer_is_possible():
     assert waiting["tool_calls"] == MAX_TOOL_CALLS
     assert run.model.offered[0] == ["get_logs", "Diagnosis"]
     assert run.model.offered[-1] == ["Diagnosis"]
+
+
+def test_healthy_never_leads_to_a_change():
+    """Seen with a real model: healthy, but with an invented cause. The rest is dropped."""
+    done = Run(LOOK, submit(outcome="healthy", cause="cross_version_incompatibility")).go()
+    assert done["status"] == "healthy"
+    assert done["change"] is None and done["diagnosis"]["cause"] is None
 
 
 def test_healthy_and_unknown_are_allowed():

@@ -171,7 +171,7 @@ def test_metrics_drop_invalid_numbers_and_show_the_limit():
     answer = tools(query_range={"data": {"result": [{"values": values}]}})
     memory = answer.get_metrics("catalog", "memory")
     assert [p["value"] for p in memory["points"]] == [48.0]
-    assert (memory["unit"], memory["limit"]) == ("MiB", 48.0)
+    assert (memory["unit"], memory["limit"]) == ("MiB, the copy that uses most", 48.0)
 
 
 @pytest.mark.parametrize("age_seconds, old", [(5, False), (300, True)])

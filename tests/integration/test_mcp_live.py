@@ -80,3 +80,11 @@ def test_the_account_cannot_change_anything():
 def test_the_access_file_is_private():
     for name in ("reader", "fixer"):
         assert (ACCESS_FOLDER / f"{name}.json").stat().st_mode & 0o077 == 0
+
+
+def test_memory_is_never_more_than_one_copy_may_use():
+    """During a restart two copies exist. Added up, they look like a memory problem."""
+    question = {"service": "catalog", "metric": "memory", "minutes": 60}
+    _, (answer,) = ask(("get_metrics", question))
+    found = json.loads(answer.content[0].text)
+    assert max(p["value"] for p in found["points"]) <= found["limit"]

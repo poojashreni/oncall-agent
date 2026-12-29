@@ -113,11 +113,16 @@ class FixRunner:
             raise FixProblem("say which setting to restore")
         if SECRET_NAME.search(fix.setting):
             raise FixProblem("for a password use restore_password")
-        now = self._setting(self._container(fix.service), fix.setting)
-        for older in self._history(fix.service):
-            value = self._setting(older, fix.setting)
+        current, history = self._container(fix.service), self._history(fix.service)
+        # Logs often write catalog_url for the setting CATALOG_URL.
+        names = {e["name"] for c in (current, *history) for e in c.get("env", [])}
+        same = (n for n in sorted(names) if n.lower() == fix.setting.lower())
+        name = fix.setting if fix.setting in names else next(same, fix.setting)
+        now = self._setting(current, name)
+        for older in history:
+            value = self._setting(older, name)
             if value not in (MISSING, now):
-                return fix.setting, value
+                return name, value
         raise FixProblem(f"no earlier value of {fix.setting} is known")
 
     def _roll_back_version(self, fix: Fix) -> tuple[str, str]:

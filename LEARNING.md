@@ -283,6 +283,16 @@ uv run python -m evals.guide_search
 
 **Testing without the model.** `ScriptedModel` plays back prepared answers, also bad ones: invented quotes, unknown services, only talk. So the tests are free, fast and always the same.
 
+**What the first real runs with Gemini taught us.** It named the right cause for all five faults, with 3 to 7 requests each. But three problems appeared that prepared answers had not shown:
+
+| What went wrong | Whose mistake | Fix |
+|---|---|---|
+| It wanted to restore `catalog_url`, and our code only knew `CATALOG_URL` | Ours | Ignore capital letters |
+| It said "healthy", but the form was refused three times, each time for another reason | Ours | Name everything that is missing at once |
+| It blamed memory in a shop that was fine again | Partly ours: the tool added the old and the new copy during a restart, 229 MiB with a limit of 160 | Show the copy that uses most, and explain "healthy" better |
+
+The lesson: read the saved steps before you blame the model. A misleading number from a tool leads to a wrong diagnosis with a real quote, and the evidence check cannot notice that.
+
 **Check yourself**
 1. What does the model decide, and what does our code decide?
 2. The agent quotes a real log line but names the wrong cause. Does the check notice?

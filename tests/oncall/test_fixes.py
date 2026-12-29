@@ -61,6 +61,12 @@ def test_setting_comes_back_from_the_newest_version_that_had_it():
     assert sent == {"name": "orders", "env": [{"name": url, "value": "http://catalog"}]}
 
 
+def test_setting_may_be_written_as_the_log_writes_it():
+    shop = Shop([old(2), old(1, env=[("CATALOG_URL", "http://catalog")])])
+    fix = Fix(kind="restore_setting", service="orders", setting="catalog_url")
+    assert shop.runner.prepare(fix).what == "CATALOG_URL"
+
+
 def test_rollback_names_both_versions():
     shop = Shop([old(1), old(2, image="oncall-shop:v2")], image="oncall-shop:v2")
     change = shop.runner.prepare(Fix(kind="roll_back_version", service="orders"))

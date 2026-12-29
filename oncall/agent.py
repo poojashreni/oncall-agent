@@ -55,8 +55,9 @@ How to answer
 - Call Diagnosis once you can prove the cause. Every tool result has a number such as E4.
 - Each piece of evidence names a result and quotes a short part of it, copied word for word.
 - Suggest the one fix that removes the cause, not a fix that only hides it.
-- If customers are served normally, the outcome is healthy. If you cannot prove a cause, it is
-  unknown. Both are good answers. A guess is not.
+- If customers are served normally now and every service is ready, the outcome is healthy, even if
+  there were errors earlier. Restarts and deployments cause short errors. Mention them.
+- If you cannot prove a cause, the outcome is unknown. Both are good answers. A guess is not.
 """
 
 # Looked up for every incident, before the model starts. Not counted as tool calls.
@@ -79,17 +80,25 @@ class Diagnosis(BaseModel):
     service: str | None = Field(None, description="Where the fault is. Only for a fault")
     cause: Cause | None = Field(None, description="Only for a fault")
     explanation: str = Field(description="Two or three plain sentences for a person")
-    evidence: list[Evidence] = Field(default_factory=list)
+    evidence: list[Evidence] = Field(
+        default_factory=list, description="At least one for a fault and for healthy"
+    )
     fix: Fix | None = Field(None, description="Only for a fault, and only if one is suitable")
 
+    @model_validator(mode="before")
+    @classmethod
+    def _only_a_fault_has_a_cause(cls, values):
+        if isinstance(values, dict) and values.get("outcome") in ("healthy", "unknown"):
+            return {k: v for k, v in values.items() if k not in ("service", "cause", "fix")}
+        return values
+
     @model_validator(mode="after")
-    def _fits_together(self):
-        if self.outcome == "fault" and not (self.service and self.cause):
-            raise ValueError("a fault needs a service and a cause")
-        if self.outcome != "fault" and (self.service or self.cause or self.fix):
-            raise ValueError(f"the outcome {self.outcome} has no service, cause or fix")
-        if self.outcome != "unknown" and not self.evidence:
-            raise ValueError("evidence is missing")
+    def _complete(self):
+        """Names everything that is missing at once, because the model has few tries."""
+        needed = {"fault": ("service", "cause", "evidence"), "healthy": ("evidence",)}
+        missing = [n for n in needed.get(self.outcome, ()) if not getattr(self, n)]
+        if missing:
+            raise ValueError(f"the outcome {self.outcome} also needs: {', '.join(missing)}")
         return self
 
 

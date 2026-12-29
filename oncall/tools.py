@@ -38,12 +38,14 @@ _QUERIES = {
         f'histogram_quantile(0.95, sum by (le) (rate({_REQUESTS}_bucket{{job="%s"}}[1m])))',
     ),
     "memory": (
-        "MiB",
-        'sum(container_memory_working_set_bytes{namespace="shop",container="%s"}) / 1048576',
+        "MiB, the copy that uses most",
+        # max: the limit is per copy, and during a restart the old and the new one both count
+        'max(container_memory_working_set_bytes{namespace="shop",container="%s"}) / 1048576',
     ),
     "cpu": (
-        "CPU cores",
-        'sum(rate(container_cpu_usage_seconds_total{namespace="shop",container="%s"}[1m]))',
+        "CPU cores, the copy that uses most",
+        "max(sum by (pod) "
+        '(rate(container_cpu_usage_seconds_total{namespace="shop",container="%s"}[1m])))',
     ),
 }
 
