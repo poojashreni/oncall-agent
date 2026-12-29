@@ -1,12 +1,16 @@
 """Database access for the catalog and orders services."""
 
+import logging
+import threading
 from contextlib import contextmanager
 
 import psycopg
 from psycopg.rows import dict_row
-from psycopg_pool import ConnectionPool, PoolTimeout
+from psycopg_pool import ConnectionPool, PoolClosed, PoolTimeout
 
 from shop.config import DbSettings
+
+log = logging.getLogger("shop")
 
 WAIT_SECONDS = 1.5
 
@@ -33,13 +37,32 @@ class Store:
             check=ConnectionPool.check_connection,
             open=False,
         )
+        self._closing = threading.Event()
 
     def open(self) -> None:
         # Do not wait: the service must start, and say what is wrong, even without a database.
         self.pool.open(wait=False)
+        threading.Thread(target=self._log_price_changes, daemon=True).start()
 
     def close(self) -> None:
+        self._closing.set()
         self.pool.close()
+
+    def _log_price_changes(self) -> None:
+        """Prices are changed directly in the database, so note each change in our log.
+
+        Keeps one connection of the pool for as long as the service runs.
+        """
+        while not self._closing.is_set():
+            try:
+                with self.pool.connection() as conn:
+                    conn.execute("LISTEN price_changes")
+                    conn.commit()
+                    while not self._closing.is_set():
+                        for change in conn.notifies(timeout=1):
+                            log.info("price changed: %s", change.payload)
+            except (PoolTimeout, PoolClosed, psycopg.Error):
+                self._closing.wait(5)  # the requests report what is wrong with the database
 
     @contextmanager
     def connection(self):
@@ -47,8 +70,10 @@ class Store:
             with self.pool.connection() as conn:
                 yield conn
         except PoolTimeout as error:
+            stats = self.pool.get_stats()
             raise DatabaseUnavailable(
-                f"no database connection within {WAIT_SECONDS} seconds"
+                f"no free connection within {WAIT_SECONDS} seconds "
+                f"(pool: {stats['pool_size']} open, {stats['pool_max']} allowed)"
             ) from error
         except psycopg.OperationalError as error:
             raise DatabaseUnavailable(str(error)) from error

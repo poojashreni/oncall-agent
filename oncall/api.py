@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from oncall.run import ROOT, Agent, NoModel, RunProblem, agent, real_model
+from oncall.run import ROOT, Agent, NoModel, RunProblem, agent, quota_used_up, real_model
 from oncall.view import view
 
 PORT = 8090
@@ -132,8 +132,7 @@ def create_app(open_agent=real_agent) -> FastAPI:
 def _explain(error: Exception) -> str:
     if isinstance(error, RunProblem):
         return str(error)
-    text = str(error)
-    if "429" in text or "RESOURCE_EXHAUSTED" in text:
+    if quota_used_up(error):
         return "The model's free quota is used up for now. Continue later, nothing is lost."
     return f"The work stopped ({type(error).__name__}). Every finished step is saved."
 

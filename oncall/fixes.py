@@ -6,6 +6,7 @@ approve. apply() does exactly that change, or nothing if the shop is different b
 
 import hashlib
 import json
+import re
 from dataclasses import asdict, dataclass
 from typing import Literal
 
@@ -13,18 +14,21 @@ from pydantic import BaseModel, Field
 
 from oncall.access import Cluster
 from oncall.redact import SECRET_NAME
-from oncall.tools import APPS, SHOP, newest_first
+from oncall.tools import APPS, SHOP, newest_first, show_check
 
 SERVICES = ("storefront", "catalog", "orders")
 WITH_PASSWORD = ("catalog", "orders")
 MISSING = "(missing)"
 # resource -> (smallest, largest, unit)
+CHECKS = ("startup", "readiness", "liveness")
 LIMITS = {"memory": (64, 512, "Mi"), "cpu": (100, 1000, "m")}
 
 Kind = Literal[
     "restore_password",
     "restore_setting",
     "roll_back_version",
+    "correct_port",
+    "restore_health_check",
     "set_replicas",
     "set_limit",
     "restart",
@@ -93,6 +97,14 @@ class FixRunner:
         elif change.kind == "set_replicas":
             self._patch_service(change.service, {"replicas": int(change.after)})
             return
+        elif change.kind == "correct_port":
+            ports = [{"port": self._entry(change.service)["port"], "targetPort": int(change.after)}]
+            self._patch(f"{SHOP}/services/{change.service}", {"spec": {"ports": ports}})
+            return
+        elif change.kind == "restore_health_check":
+            path, port = re.fullmatch(r"GET (\S+) on port (\d+)", change.after).groups()
+            check = {"httpGet": {"path": path, "port": int(port)}}
+            inside[f"{change.what.split()[0]}Probe"] = check
         elif change.kind == "restore_setting":
             inside["env"] = [{"name": change.what, "value": change.after}]
         elif change.kind == "roll_back_version":
@@ -136,6 +148,21 @@ class FixRunner:
                 return "version", older["image"]
         raise FixProblem(f"no earlier version of {fix.service} is known")
 
+    def _correct_port(self, fix: Fix) -> tuple[str, str]:
+        ports = self._container(fix.service).get("ports", [])
+        if len(ports) != 1:
+            raise FixProblem(f"it is not clear on which port {fix.service} listens")
+        return "port that gets the requests", str(ports[0]["containerPort"])
+
+    def _restore_health_check(self, fix: Fix) -> tuple[str, str]:
+        now = self._container(fix.service)
+        for older in self._history(fix.service):
+            for kind in CHECKS:
+                before, after = (self._check(c, kind) for c in (now, older))
+                if before != after and after.startswith("GET"):
+                    return f"{kind} check", after
+        raise FixProblem(f"no earlier health check of {fix.service} is different")
+
     def _set_replicas(self, fix: Fix) -> tuple[str, str]:
         if fix.replicas is None or not 1 <= fix.replicas <= 3:
             raise FixProblem("the number of copies must be 1 to 3")
@@ -163,7 +190,12 @@ class FixRunner:
             return "the correct one" if right else "a wrong one"
         if kind == "set_replicas":
             return str(self._deployment(service)["spec"]["replicas"])
+        if kind == "correct_port":
+            entry = self._entry(service)
+            return str(entry.get("targetPort", entry["port"]))
         container = self._container(service)
+        if kind == "restore_health_check":
+            return self._check(container, what.split()[0])
         if kind == "restore_setting":
             return self._setting(container, what)
         if kind == "roll_back_version":
@@ -172,6 +204,15 @@ class FixRunner:
 
     def _deployment(self, service: str) -> dict:
         return self._read(f"{APPS}/deployments/{service}")
+
+    def _entry(self, service: str) -> dict:
+        """The port under which other services reach this one."""
+        return self._read(f"{SHOP}/services/{service}")["spec"]["ports"][0]
+
+    @staticmethod
+    def _check(container: dict, kind: str) -> str:
+        probe = container.get(f"{kind}Probe")
+        return show_check(probe) if probe else MISSING
 
     def _container(self, service: str) -> dict:
         return self._deployment(service)["spec"]["template"]["spec"]["containers"][0]

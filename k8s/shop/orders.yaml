@@ -26,6 +26,7 @@ spec:
             - { name: DB_HOST, value: db }
             - { name: DB_NAME, value: shop }
             - { name: DB_USER, value: shop }
+            - { name: DB_POOL_SIZE, value: "5" }
             - name: DB_PASSWORD
               valueFrom: { secretKeyRef: { name: orders-db, key: password } }
             - { name: CATALOG_URL, value: "http://catalog:8000" }
@@ -51,4 +52,4 @@ kind: Service
 metadata: { name: orders, namespace: shop }
 spec:
   selector: { app: orders }
-  ports: [{ port: 8000 }]
+  ports: [{ port: 8000, targetPort: 8000 }]

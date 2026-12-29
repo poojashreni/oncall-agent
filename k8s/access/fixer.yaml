@@ -1,5 +1,5 @@
 # The account of the fix runner. Used only after a person has approved one exact change.
-# It can change three services and two passwords in the shop. Nothing can be deleted.
+# It can change three services, where their requests go, and two passwords in the shop. Nothing can be deleted.
 apiVersion: v1
 kind: ServiceAccount
 metadata: { name: oncall-fixer, namespace: monitoring }
@@ -10,6 +10,10 @@ metadata: { name: oncall-fixer, namespace: shop }
 rules:
   - apiGroups: [apps]
     resources: [deployments]
+    resourceNames: [storefront, catalog, orders]
+    verbs: [get, patch]
+  - apiGroups: [""]
+    resources: [services]
     resourceNames: [storefront, catalog, orders]
     verbs: [get, patch]
   - { apiGroups: [apps], resources: [replicasets], verbs: [list] }

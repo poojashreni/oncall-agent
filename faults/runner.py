@@ -3,7 +3,7 @@
 import time
 
 from faults.cases import Case
-from faults.cluster import Probe, is_healthy, probe, restore
+from faults.cluster import Probe, fresh, is_healthy, probe, restore
 
 
 class FaultError(Exception):
@@ -37,6 +37,15 @@ def break_shop(case: Case, wait_seconds: float = 60, lasts_seconds: float = 8) -
 
 def restore_shop(wait_seconds: float = 90) -> None:
     restore()
+    wait_until_healthy(wait_seconds)
+
+
+def fresh_shop(wait_seconds: float = 120) -> None:
+    fresh()
+    wait_until_healthy(wait_seconds)
+
+
+def wait_until_healthy(wait_seconds: float = 90) -> None:
     end = time.monotonic() + wait_seconds
     while not is_healthy():
         if time.monotonic() >= end:

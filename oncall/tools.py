@@ -109,7 +109,9 @@ class Tools:
             }
             if stopped
             else None,
-            "command": redact(" ".join(container.get("command", []))),
+            "command": redact(
+                " ".join([*container.get("command", []), *container.get("args", [])])
+            ),
             "settings": {e["name"]: _setting(e) for e in container.get("env", [])},
             "limits": limits,
             "earlier_limits": earlier_limits,
@@ -119,7 +121,7 @@ class Tools:
                 {"port": p["port"], "goes_to": p.get("targetPort", p["port"])} for p in ports
             ],
             "health_checks": {
-                kind: _check(container[f"{kind}Probe"])
+                kind: show_check(container[f"{kind}Probe"])
                 for kind in ("startup", "readiness", "liveness")
                 if f"{kind}Probe" in container
             },
@@ -298,7 +300,7 @@ def _setting(entry: dict) -> str:
     return redact(entry.get("value", ""))
 
 
-def _check(probe: dict) -> str:
+def show_check(probe: dict) -> str:
     if "httpGet" in probe:
         return f"GET {probe['httpGet'].get('path', '/')} on port {probe['httpGet']['port']}"
     if "exec" in probe:

@@ -7,8 +7,10 @@ from oncall.access import Cluster
 from oncall.fixes import Fix, FixProblem, FixRunner
 
 
-def container(image="oncall-shop:v1", env=(), memory="160Mi"):
+def container(image="oncall-shop:v1", env=(), memory="160Mi", ready="/readyz"):
     return {
+        "ports": [{"containerPort": 8000}],
+        "readinessProbe": {"httpGet": {"path": ready, "port": 8000}},
         "name": "orders",
         "image": image,
         "env": [{"name": k, "value": v} for k, v in env],
@@ -28,7 +30,9 @@ def old(revision, **changes):
 class Shop:
     """A pretend cluster that remembers what was sent to it."""
 
-    def __init__(self, history=(), replicas=1, passwords=("right", "right"), **now):
+    def __init__(self, history=(), replicas=1, passwords=("right", "right"), target=8000, **now):
+        ports = [{"port": 8000, "targetPort": target}]
+        self.network = {"spec": {"ports": ports}}
         self.deployment = {"spec": {"replicas": replicas, "template": template(**now)}}
         self.history = list(history)
         self.passwords = dict(zip(("shop-db", "orders-db"), passwords, strict=True))
@@ -43,6 +47,8 @@ class Shop:
             return httpx.Response(200, json={})
         if name == "replicasets":
             return httpx.Response(200, json={"items": self.history})
+        if "/services/" in request.url.path:
+            return httpx.Response(200, json=self.network)
         if name in self.passwords:
             return httpx.Response(200, json={"data": {"password": self.passwords[name]}})
         return httpx.Response(200, json=self.deployment)
@@ -73,6 +79,25 @@ def test_rollback_names_both_versions():
     assert (change.before, change.after) == ("oncall-shop:v2", "oncall-shop:v1")
 
 
+def test_port_is_corrected_to_the_one_the_program_listens_on():
+    shop = Shop(target=8080)
+    change = shop.runner.prepare(Fix(kind="correct_port", service="orders"))
+    assert (change.before, change.after) == ("8080", "8000")
+    shop.runner.apply(change, "inc-1")
+    assert shop.patches == [("orders", {"spec": {"ports": [{"port": 8000, "targetPort": 8000}]}})]
+
+
+def test_health_check_comes_back_from_the_newest_version_that_differs():
+    shop = Shop([old(2, ready="/ready"), old(1)], ready="/ready")
+    change = shop.runner.prepare(Fix(kind="restore_health_check", service="orders"))
+    assert change.what == "readiness check"
+    assert (change.before, change.after) == ("GET /ready on port 8000", "GET /readyz on port 8000")
+    shop.runner.apply(change, "inc-1")
+    ((_, patch),) = shop.patches
+    (sent,) = patch["spec"]["template"]["spec"]["containers"]
+    assert sent["readinessProbe"] == {"httpGet": {"path": "/readyz", "port": 8000}}
+
+
 def test_password_is_never_shown():
     shop = Shop(passwords=("cmlnaHQ=", "d3Jvbmc="))
     change = shop.runner.prepare(Fix(kind="restore_password", service="orders"))
@@ -92,6 +117,8 @@ def test_password_is_never_shown():
         (Fix(kind="restore_setting", service="orders", setting="X"), "no earlier value"),
         (Fix(kind="restore_setting", service="orders", setting="DB_PASSWORD"), "restore_password"),
         (Fix(kind="roll_back_version", service="orders"), "no earlier version"),
+        (Fix(kind="correct_port", service="orders"), "already"),
+        (Fix(kind="restore_health_check", service="orders"), "no earlier health check"),
         (Fix(kind="set_replicas", service="orders", replicas=0), "1 to 3"),
         (Fix(kind="set_replicas", service="orders", replicas=50), "1 to 3"),
         (Fix(kind="set_replicas", service="orders", replicas=1), "already"),

@@ -47,4 +47,4 @@ kind: Service
 metadata: { name: storefront, namespace: shop }
 spec:
   selector: { app: storefront }
-  ports: [{ port: 8000 }]
+  ports: [{ port: 8000, targetPort: 8000 }]

@@ -18,7 +18,7 @@ from oncall.access import AccessError, connect
 from oncall.fixes import Change
 from oncall.run import NoModel, RunProblem, agent
 from oncall.tools import Tools
-from tests.integration.test_faults_live import EVIDENCE
+from tests.integration.test_faults_live import SOLUTIONS
 from tests.oncall.scripted import ScriptedModel, call, says
 
 pytestmark = pytest.mark.integration
@@ -106,7 +106,7 @@ async def approve(incident: str, change_id: str) -> dict:
         return done
 
 
-@pytest.mark.parametrize("name", CASES)
+@pytest.mark.parametrize("name", ANSWERS)
 def test_find_approve_repair(name):
     case = CASES[name]
     runner.restore_shop()
@@ -114,7 +114,7 @@ def test_find_approve_repair(name):
         runner.break_shop(case)
         tools = Tools(connect())
         end = time.monotonic() + 40
-        while not EVIDENCE[name](tools):
+        while not SOLUTIONS[name][0](tools):
             assert time.monotonic() < end, "the tools do not show the cause"
             time.sleep(2)
         incident, waiting = asyncio.run(find(case))
@@ -142,7 +142,7 @@ def test_the_fix_account_can_do_only_its_job():
     deployments = "/apis/apps/v1/namespaces/shop/deployments"
     nothing = {"metadata": {"annotations": {}}}
     assert fixer.patch(f"{deployments}/orders", nothing).status_code == 200
-    for path in (f"{deployments}/db", f"{shop}/secrets/shop-db", f"{shop}/services/orders"):
+    for path in (f"{deployments}/db", f"{shop}/secrets/shop-db", f"{shop}/services/db"):
         with pytest.raises(AccessError):
             fixer.patch(path, nothing)
     with pytest.raises(AccessError):

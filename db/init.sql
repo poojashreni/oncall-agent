@@ -26,3 +26,13 @@ FROM generate_series(1, 1000000) AS n JOIN products p ON p.id = 1 + n % 5;
 
 ALTER TABLE orders ADD FOREIGN KEY (product_id) REFERENCES products (id);
 ANALYZE;
+
+-- Tell the services when somebody changes a price by hand.
+CREATE FUNCTION tell_price_change() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM pg_notify('price_changes',
+        format('%s, from %s to %s cents', NEW.name, OLD.price_cents, NEW.price_cents));
+    RETURN NEW;
+END $$;
+CREATE TRIGGER price_change AFTER UPDATE OF price_cents ON products
+    FOR EACH ROW EXECUTE FUNCTION tell_price_change();

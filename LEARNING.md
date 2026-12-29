@@ -333,3 +333,34 @@ An investigation takes about 30 seconds, too long for one web request. So the AP
 2. What would happen if Approve sent only the incident and not the change id?
 3. Why did the tests not find the database problem?
 4. When would a WebSocket be better than polling?
+
+## 8. The evaluation
+
+**Code:** `faults/cases.py` (the 35 cases), `evals/run.py` (runs them), `evals/score.py` (counts) | **Tests:** `tests/evals/test_evals.py`, `tests/integration/test_faults_live.py`
+
+**Why it matters.** A demo shows that the agent *can* find a fault. Only many cases show how *often* it does. Interviewers ask "how do you know that it works?", and this is the answer.
+
+**Tuning set and test set.** I improve the agent with 10 cases. The other 25 stay untouched until the agent is finished, and then they run once. If I looked at them and changed the agent, the score would only show that I had adapted it to these cases (*overfitting*). The program refuses to use the test set for a second version.
+
+**What makes a case fair**
+
+| Danger | What we do |
+|---|---|
+| A clue from the case before is still visible | Every case gets a new shop with new logs, metrics and traces |
+| The alert gives the answer away | All cases have the same text, also the healthy ones |
+| The fault hurts nobody, or cannot be seen | A live test checks each case: customers feel it, the tools show it, the right repair works |
+| An AI judges the AI | Code compares the service and the kind of fault |
+
+**The comparison.** The same model gets everything the tools can show at once and one question, without choosing where to look. If it is as good as the agent, the agent is not worth its complexity. Such a simple competitor is called a *baseline*.
+
+**Few cases, wide range.** 14 of 20 is 70%, but with 20 cases the true value may lie anywhere from 48% to 85%. So the README shows counts and the range, never only a percentage.
+
+**False alarms are counted apart.** An agent that always reports a fault would be right in all broken cases, and useless.
+
+**A case that would not break.** One database connection was enough for this shop, so "too few connections" hurt nobody. Now each service keeps one connection open to hear about price changes, as real services do. With a pool of one, nothing is left for customers.
+
+**Check yourself**
+1. Why may I not improve the agent after seeing the test results, and then run the test set again?
+2. Why are there healthy cases?
+3. What would it mean if the baseline were as good as the agent?
+4. Why is "14 of 20" more honest than "70%"?

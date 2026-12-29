@@ -63,6 +63,10 @@ def real_model() -> BaseChatModel:
     )
 
 
+def quota_used_up(error: Exception) -> bool:
+    return "429" in str(error) or "RESOURCE_EXHAUSTED" in str(error)
+
+
 class NoModel(FakeListChatModel):
     """For everything that needs no language model: showing, approving, rejecting."""
 

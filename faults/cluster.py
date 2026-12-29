@@ -4,6 +4,8 @@ import json
 import os
 import subprocess
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -22,22 +24,25 @@ class Probe:
     browse: int
     checkout: int
     browse_seconds: float
+    checkout_seconds: float = 0.0
 
     @property
     def good(self) -> bool:
-        return self.browse == 200 and self.checkout == 201 and self.browse_seconds < NORMAL_SECONDS
+        slowest = max(self.browse_seconds, self.checkout_seconds)
+        return self.browse == 200 and self.checkout == 201 and slowest < NORMAL_SECONDS
 
 
-def kubectl(*args: str, stdin: str | None = None) -> str:
-    command = ["kubectl", "--context", CONTEXT, "-n", "shop", *args]
+def kubectl(*args: str, stdin: str | None = None, namespace: str = "shop") -> str:
+    command = ["kubectl", "--context", CONTEXT, "-n", namespace, *args]
     result = subprocess.run(command, input=stdin, capture_output=True, text=True)
     if result.returncode:
         raise RuntimeError(f"kubectl {args[0]} failed: {result.stderr.strip()}")
     return result.stdout
 
 
-def probe() -> Probe:
-    """Visit the shop through a short-lived connection on a free port."""
+@contextmanager
+def visit() -> Iterator[httpx.Client | None]:
+    """Visit the shop through a short-lived connection on a free port. None: no way in."""
     command = ["kubectl", "--context", CONTEXT, "-n", "shop"]
     forward = subprocess.Popen(
         [*command, "port-forward", "svc/storefront", ":8000"],
@@ -48,17 +53,27 @@ def probe() -> Probe:
     try:
         line = forward.stdout.readline()  # "Forwarding from 127.0.0.1:50123 -> 8000"
         if "127.0.0.1:" not in line:
-            return Probe(0, 0, 0.0)
+            yield None
+            return
         port = line.split("127.0.0.1:")[1].split()[0]
         with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=8) as client:
-            start = time.perf_counter()
-            browse = _status(client, "GET", "/products")
-            seconds = time.perf_counter() - start
-            order = {"product_id": 1, "quantity": 1}
-            return Probe(browse, _status(client, "POST", "/checkout", json=order), seconds)
+            yield client
     finally:
         forward.terminate()
         forward.wait()
+
+
+def probe() -> Probe:
+    if not _ready("storefront"):
+        return Probe(0, 0, 0.0)  # visit() would still get in, but customers would not
+    with visit() as client:
+        if client is None:
+            return Probe(0, 0, 0.0)
+        start = time.perf_counter()
+        browse = _status(client, "GET", "/products")
+        browsed = time.perf_counter()
+        checkout = _status(client, "POST", "/checkout", json={"product_id": 1, "quantity": 1})
+        return Probe(browse, checkout, browsed - start, time.perf_counter() - browsed)
 
 
 def _status(client: httpx.Client, method: str, path: str, **kwargs) -> int:
@@ -89,14 +104,33 @@ def set_password(service: str, encoded: str) -> None:
     kubectl("rollout", "restart", f"deployment/{service}")
 
 
-def _password(secret: str) -> str:
+def password(secret: str) -> str:
     return kubectl("get", "secret", secret, "-o", "jsonpath={.data.password}")
+
+
+def _ready(service: str) -> bool:
+    ready = "jsonpath={.status.readyReplicas}"
+    return kubectl("get", "deployment", service, "-o", ready) == "1"
 
 
 def restore() -> None:
     """Bring every setting back to what the files in k8s/shop say. Safe to run at any time."""
     kubectl("apply", "-f", str(ROOT / "k8s" / "shop"))
-    correct = _password("shop-db")
+    correct = password("shop-db")
     for service in SERVICES_WITH_DATABASE:
-        if _password(f"{service}-db") != correct:
+        if password(f"{service}-db") != correct:
             set_password(service, correct)
+        elif not _ready(service):
+            # It may still use an old password, because it reads it only at start.
+            kubectl("rollout", "restart", f"deployment/{service}")
+
+
+def fresh() -> None:
+    """A new shop without a past: no old versions, events, logs, metrics or traces."""
+    kubectl("delete", "deployments", "--all", "--cascade=foreground", "--timeout=90s")
+    kubectl("delete", "events", "--all")
+    for name in ("prometheus", "jaeger"):
+        kubectl("rollout", "restart", f"deployment/{name}", namespace="monitoring")
+    restore()
+    for name in ("prometheus", "jaeger"):
+        kubectl("rollout", "status", f"deployment/{name}", "--timeout=90s", namespace="monitoring")

@@ -26,6 +26,7 @@ spec:
             - { name: DB_HOST, value: db }
             - { name: DB_NAME, value: shop }
             - { name: DB_USER, value: shop }
+            - { name: DB_POOL_SIZE, value: "5" }
             - name: DB_PASSWORD
               valueFrom: { secretKeyRef: { name: catalog-db, key: password } }
           ports: [{ containerPort: 8000 }]
@@ -50,4 +51,4 @@ kind: Service
 metadata: { name: catalog, namespace: shop }
 spec:
   selector: { app: catalog }
-  ports: [{ port: 8000 }]
+  ports: [{ port: 8000, targetPort: 8000 }]

@@ -1,6 +1,6 @@
 --- a/src/shop/store.py
 +++ b/src/shop/store.py
-@@ -61,7 +61,11 @@
+@@ -86,7 +86,11 @@
  class CatalogStore(Store):
      def list_products(self) -> list[dict]:
          with self.connection() as conn:

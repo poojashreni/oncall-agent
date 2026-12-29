@@ -1,0 +1,10 @@
+--- a/src/shop/store.py
++++ b/src/shop/store.py
+@@ -100,6 +100,7 @@
+ 
+     def add_order(self, product_id: int, quantity: int, unit_price_cents: int) -> dict:
+         with self.connection() as conn:
++            conn.execute("SELECT count(DISTINCT created_at::text) + 1 AS number FROM orders")
+             return conn.execute(
+                 "INSERT INTO orders (product_id, quantity, unit_price_cents) "
+                 f"VALUES (%s, %s, %s) RETURNING {self.COLUMNS}",

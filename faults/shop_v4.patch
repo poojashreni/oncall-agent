@@ -1,0 +1,15 @@
+--- a/src/shop/store.py
++++ b/src/shop/store.py
+@@ -91,7 +91,11 @@
+     def get_product(self, product_id: int) -> dict | None:
+         with self.connection() as conn:
+             return conn.execute(
+-                "SELECT id, name, price_cents FROM products WHERE id = %s", (product_id,)
++                "SELECT id, name, price_cents, sales_rank FROM products JOIN ("
++                "SELECT product_id, rank() OVER (ORDER BY count(DISTINCT created_at::text) DESC) "
++                "AS sales_rank FROM orders GROUP BY product_id) r ON r.product_id = id "
++                "WHERE id = %s",
++                (product_id,),
+             ).fetchone()
+ 
+ 
