@@ -129,6 +129,21 @@ async def check_surroundings(world: World) -> None:
             raise NotFair(f"{name} does not work: {text}")
 
 
+class SleepWatch:
+    """A sleeping computer stops one of these two clocks, but not the other."""
+
+    def __init__(self, wall=time.time, awake=time.monotonic):
+        self._wall, self._awake = wall, awake
+        self._begin = wall() - awake()
+
+    def check(self) -> None:
+        slept = self._wall() - self._awake() - self._begin
+        if slept > 5:
+            raise NotFair(
+                f"The computer slept for {slept:.0f} seconds. Keep it open and plugged in"
+            )
+
+
 async def one_case(case: Case, world: World, repair: bool) -> dict:
     """The shop is already broken. Returns the row for the results."""
     await check_surroundings(world)
@@ -219,6 +234,7 @@ async def main(part: str, repair: bool) -> None:
     model = real_model()
     try:
         for number, case in enumerate(cases, 1):
+            watch = SleepWatch()
             await asyncio.to_thread(prepare, case)
             # A new server per case: it keeps nothing from the last one.
             async with mcp_tools() as (tools, call_tool):
@@ -226,6 +242,7 @@ async def main(part: str, repair: bool) -> None:
                     model, tools, call_tool, FixRunner(connect("fixer")), wait_until_healthy
                 )
                 row = await one_case(case, world, repair)
+            watch.check()
             if row["agent"]["repaired"]:  # do not rely on the agent's own word
                 row["agent"]["repaired"] = await asyncio.to_thread(is_healthy)
             row |= {

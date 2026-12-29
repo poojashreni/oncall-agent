@@ -81,6 +81,17 @@ def test_a_case_does_not_count_if_a_tool_is_broken(broken):
         asyncio.run(run.one_case(ALL_CASES["wrong-password"], world, repair=False))
 
 
+def test_sleep_of_the_computer_is_noticed():
+    wall, awake = [1000.0], [50.0]
+    watch = run.SleepWatch(lambda: wall[0], lambda: awake[0])
+    wall[0] += 300
+    awake[0] += 300
+    watch.check()  # five normal minutes
+    wall[0] += 580
+    with pytest.raises(run.NotFair, match="580"):
+        watch.check()
+
+
 def test_the_comparison_sees_everything_at_once_and_has_no_tools():
     asked = []
 
