@@ -2,7 +2,7 @@
 
 A small web shop runs on Kubernetes and gets broken on purpose. An AI agent finds the cause, shows its evidence and suggests a fix, and changes nothing until a person approves.
 
-**Status: early build.** Ready now: the demo shop on a local Kubernetes with metrics and traces, a program that breaks and restores it, a read-only MCP server, a search over repair guides, and the agent with approval and repair, used in the terminal. Not built yet: the dashboard and the evaluation.
+**Status: early build.** Ready now: the demo shop on a local Kubernetes with metrics and traces, a program that breaks and restores it, a read-only MCP server, a search over repair guides, the agent with approval and repair, and a dashboard. Not built yet: the evaluation.
 
 ## The demo shop
 
@@ -107,6 +107,18 @@ first look -> think <-> use a tool
 - **Interruptions.** The state is saved in Postgres after every step. `uv run python -m oncall continue <incident>` goes on after a crash or a used-up quota.
 
 The live test `tests/integration/test_agent_live.py` breaks and repairs the shop in all five ways through this whole path, with prepared answers in place of the model. It proves the path, not how clever the model is. That is measured separately, and the result is not here yet. In first tries with Gemini 3.5 Flash-Lite the agent named the right cause for all five faults, but it also raised one false alarm on a healthy shop. Those cases were used to improve it, so they are not a score.
+
+## The dashboard
+
+```bash
+./scripts/dashboard.sh      # needs Node 22, then open http://localhost:8090
+```
+
+React and TypeScript, served by a small FastAPI program. It shows every step of the agent while it works. The quotes that prove the diagnosis are marked in yellow inside the original logs and measurements, and Approve sends the id of exactly the change on the screen.
+
+It has no login, so it listens only on this computer. Requests that come from other websites or for another host name are refused. One incident is worked on at a time.
+
+Web tests: `cd web && npm test`
 
 ## Licence
 

@@ -9,6 +9,7 @@
 The state is saved after every step. A waiting approval or a used-up quota survives a restart.
 """
 
+import asyncio
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict
@@ -186,7 +187,7 @@ def build_graph(
             diagnosis = Diagnosis.model_validate(answer["args"])
             _check_evidence(diagnosis, state["results"])
             if diagnosis.fix:
-                change = asdict(fixes.prepare(diagnosis.fix))
+                change = asdict(await asyncio.to_thread(fixes.prepare, diagnosis.fix))
         except (ValueError, FixProblem) as error:
             return _refuse(state, calls, _reason(error))
         status = {"healthy": "healthy", "unknown": "unknown"}.get(diagnosis.outcome)
@@ -208,7 +209,7 @@ def build_graph(
 
     async def repair(state: State) -> State:
         try:
-            fixes.apply(Change(**state["change"]), state["incident"])
+            await asyncio.to_thread(fixes.apply, Change(**state["change"]), state["incident"])
         except FixProblem as error:
             return {"status": "not repaired", "note": str(error)}
         if await is_healthy():
@@ -262,13 +263,32 @@ def _check_evidence(diagnosis: Diagnosis, results: dict[str, str]) -> None:
     for item in diagnosis.evidence:
         if item.result not in results:
             raise ValueError(f"there is no result {item.result}")
-        if _plain(item.quote) not in _plain(results[item.result]):
+        if find_quote(item.quote, results[item.result]) is None:
             raise ValueError(f"{item.result} does not contain the quote {item.quote!r}")
 
 
-def _plain(text: str) -> str:
-    """Without spaces, quotation marks and backslashes: JSON adds those, the words stay equal."""
-    return re.sub(r"""\\n|[\s"'\\]""", "", text).lower()
+def find_quote(quote: str, text: str) -> tuple[int, int] | None:
+    """Where the quote stands in the text. Ignores spaces, quotation marks and backslashes:
+    JSON adds those, the words stay equal."""
+    wanted = "".join(char for char, _ in _letters(quote))
+    letters = _letters(text)
+    at = "".join(char for char, _ in letters).find(wanted)
+    if at < 0 or not wanted:
+        return None
+    return letters[at][1], letters[at + len(wanted) - 1][1] + 1
+
+
+def _letters(text: str) -> list[tuple[str, int]]:
+    skipped = {i for m in _IGNORED.finditer(text) for i in range(m.start(), m.end())}
+    # Only plain letters change to small ones, so that every letter stays one letter.
+    return [
+        (char.lower() if char.isascii() else char, i)
+        for i, char in enumerate(text)
+        if i not in skipped
+    ]
+
+
+_IGNORED = re.compile(r"""\\n|[\s"'\\]""")
 
 
 def _reason(error: Exception) -> str:

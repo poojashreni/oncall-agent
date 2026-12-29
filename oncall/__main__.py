@@ -4,11 +4,9 @@ import argparse
 import asyncio
 import sys
 
-from langchain_core.language_models import FakeListChatModel
-
 from oncall.access import AccessError
 from oncall.fixes import Change
-from oncall.run import RunProblem, agent, real_model
+from oncall.run import NoModel, RunProblem, agent, real_model
 
 ALERT = "Customers report problems with the shop."
 
@@ -52,10 +50,10 @@ async def main() -> None:
 
     # Only an investigation needs the language model. A decision works without it.
     needs_model = wanted.command in ("investigate", "continue")
-    model = real_model() if needs_model else NoModel(responses=[""])
+    model = real_model() if needs_model else NoModel()
     async with agent(model) as running:
         if wanted.command == "list":
-            for row in await running.list():
+            for row in await running.recent():
                 print(f"{row['id']}  {row['opened_at']:%Y-%m-%d %H:%M}  {row['status']}")
             return
         if wanted.command == "investigate":
@@ -78,11 +76,6 @@ async def main() -> None:
             again = f"uv run python -m oncall continue {incident}"
             raise RunProblem(f"stopped: {reason}\nNothing is lost, go on with: {again}") from error
         print(describe(incident, state))
-
-
-class NoModel(FakeListChatModel):
-    def bind_tools(self, tools, **kwargs):
-        return self
 
 
 if __name__ == "__main__":

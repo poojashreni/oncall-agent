@@ -1,0 +1,139 @@
+/* Yellow means proof. It is used for nothing else on this page. */
+:root {
+  --ink: #17233f;
+  --soft: #536080;
+  --desk: #e6ebf4;
+  --paper: #ffffff;
+  --line: #c6cfe0;
+  --act: #1f4fd8;
+  --bad: #b3261e;
+  --good: #17704d;
+  --proof: #ffdf4d;
+  color: var(--ink);
+  background: var(--desk);
+  font: 400 1rem/1.5 "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+h1, h2, h3, h4, p, ol, ul, dl, dd { margin: 0; padding: 0; }
+ol, ul { list-style: none; }
+h1 { font-size: 1.25rem; }
+h2 { font-size: 2rem; font-weight: 650; line-height: 1.15; text-wrap: balance; }
+h3 { font-size: 1.25rem; line-height: 1.3; }
+h4 { font-size: 1rem; }
+small, time, .cost, header p { color: var(--soft); font-size: 0.875rem; }
+mark { background: var(--proof); color: var(--ink); }
+:focus-visible { outline: 3px solid var(--act); outline-offset: 2px; }
+
+button, input { font: inherit; color: inherit; }
+button {
+  padding: 0.5rem 1rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  background: var(--paper);
+  font-weight: 600;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { background: var(--desk); }
+button:disabled { opacity: 0.45; cursor: default; }
+
+.desk { display: grid; grid-template-columns: 17rem minmax(0, 1fr); min-height: 100vh; }
+
+/* Incidents */
+.incidents {
+  position: sticky; top: 0; height: 100vh; overflow-y: auto;
+  padding: 1.5rem 0; background: var(--ink); color: #fff;
+}
+.incidents h1, .incidents form { padding: 0 1.25rem; }
+.incidents form { display: grid; gap: 0.5rem; margin: 1.25rem 0 1.5rem; }
+.incidents input {
+  width: 100%; padding: 0.5rem 0.625rem; border: 0; border-radius: 6px;
+  background: var(--paper); color: var(--ink);
+}
+.incidents form button { border-color: #fff; background: transparent; color: #fff; }
+.incidents form button:hover:not(:disabled) { background: #fff; color: var(--ink); }
+.incidents small, .incidents time { color: #b4c0da; }
+.incidents :focus-visible { outline-color: #9db8ff; }
+.incidents nav a {
+  display: grid; grid-template-columns: 1fr auto; gap: 0.125rem 0.5rem;
+  padding: 0.625rem 1.25rem; color: inherit; font-size: 0.875rem; text-decoration: none;
+}
+.incidents nav a:hover { background: #24335a; }
+.incidents nav a[aria-current] { background: var(--desk); color: var(--ink); }
+.incidents nav a[aria-current] time { color: var(--soft); }
+.row-alert { grid-column: 1 / -1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.row-status { font-weight: 650; }
+
+/* One incident */
+main {
+  display: grid; grid-template-columns: minmax(0, 1fr) 21rem; align-content: start;
+  gap: 1.5rem 2.5rem; max-width: 80rem; padding: 2rem 2.5rem 4rem;
+}
+main > header, main > .problem, main > .empty { grid-column: 1 / -1; }
+header h2 { margin-bottom: 0.25rem; }
+.problem { color: var(--bad); font-weight: 600; overflow-wrap: anywhere; }
+
+.finding {
+  position: sticky; top: 2rem; grid-column: 2; grid-row: 2 / span 2; align-self: start;
+  display: grid; gap: 0.875rem; max-height: calc(100vh - 4rem); overflow-y: auto;
+  padding: 1.25rem; border-radius: 10px; background: var(--paper);
+}
+.state { font-weight: 650; }
+.state[data-status="repaired"], .state[data-status="healthy"] { color: var(--good); }
+.state[data-status="not repaired"], .state[data-status="needs a person"] { color: var(--bad); }
+.state[data-status="waiting for approval"], .state[data-status="working"] { color: var(--act); }
+
+.proof { display: grid; gap: 0.5rem; margin-top: -0.5rem; }
+.quote { width: 100%; padding: 0.25rem 0; border: 0; text-align: left; font-weight: 400; }
+.quote mark {
+  display: inline; font: 0.8125rem/1.6 "Atkinson Hyperlegible Mono Variable", monospace;
+  overflow-wrap: anywhere; box-decoration-break: clone; padding: 0.125rem 0.25rem;
+}
+.quote span { display: block; color: var(--act); font-size: 0.875rem; text-decoration: underline; }
+
+.change { display: grid; gap: 0.5rem; padding-top: 0.875rem; border-top: 1px solid var(--line); }
+.change dl { display: grid; gap: 0.125rem; }
+.change dl div { display: grid; grid-template-columns: 3rem 1fr; }
+.change dt { color: var(--soft); }
+.change dd { font-weight: 650; overflow-wrap: anywhere; }
+.decision { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: 0.5rem; }
+.decision small { grid-column: 1 / -1; }
+.approve { border-color: var(--act); background: var(--act); color: #fff; }
+.approve:hover:not(:disabled) { background: #173fb0; }
+
+/* Steps: a real sequence, so it is drawn as one */
+.steps { grid-column: 1; }
+.steps ol { margin-top: 0.75rem; border-left: 2px solid var(--line); }
+.steps li { position: relative; padding: 0.25rem 0 0.25rem 1.25rem; }
+.steps li::before {
+  content: ""; position: absolute; left: -6px; top: 1rem;
+  width: 10px; height: 10px; border-radius: 50%; background: var(--soft);
+}
+details { scroll-margin-top: 1.5rem; }
+summary { padding: 0.25rem 0; cursor: pointer; }
+.number { display: inline-block; min-width: 2.25rem; font-weight: 650; }
+pre {
+  position: relative; max-height: 17rem; overflow: auto; margin: 0.25rem 0 0.75rem;
+  padding: 0.875rem 1rem; border-radius: 6px; background: var(--paper);
+  font: 0.8125rem/1.6 "Atkinson Hyperlegible Mono Variable", monospace;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.refused { color: var(--bad); padding: 0.25rem 0; }
+.refused span { color: var(--ink); }
+.thinking { color: var(--act); font-weight: 600; padding-block: 0.5rem !important; }
+.thinking::before { background: var(--act) !important; animation: wait 1.4s ease-in-out infinite; }
+@keyframes wait { 50% { transform: scale(1.7); opacity: 0.4; } }
+
+@media (max-width: 68rem) {
+  main { grid-template-columns: minmax(0, 1fr); padding: 1.5rem; }
+  .finding { position: static; grid-column: 1; grid-row: auto; max-height: none; }
+}
+@media (max-width: 44rem) {
+  .desk { display: block; }
+  .incidents { position: static; height: auto; }
+  .incidents nav { max-height: 11rem; overflow-y: auto; }
+  h2 { font-size: 1.5rem; }
+}
+@media (prefers-reduced-motion: reduce) { .thinking::before { animation: none; } }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }

@@ -300,3 +300,36 @@ The lesson: read the saved steps before you blame the model. A misleading number
 2. The agent quotes a real log line but names the wrong cause. Does the check notice?
 3. Why does an approval contain an id and not only "yes"?
 4. Why is "set copies to 1" safe to repeat, and "add one copy" not?
+
+## 7. The dashboard
+
+**Code:** `oncall/api.py` (API), `oncall/view.py` (what the page shows), `web/src/` (React and TypeScript) | **Tests:** `tests/oncall/test_api.py`, `web/src/App.test.tsx`
+
+**How the parts talk**
+
+```
+browser (React) -> API (FastAPI) -> Agent -> Postgres
+```
+
+An investigation takes about 30 seconds, too long for one web request. So the API answers at once with "202, accepted" and works in the background. The page asks for news every 1.5 seconds while something is going on. This is called *polling*. A live connection (WebSocket) would be faster, but polling is simpler and good enough here. Everything shown comes from the saved state, so a reload loses nothing.
+
+**React in three sentences.** A *component* is a function that turns data into a piece of page. When the *state* changes, React draws the page again, and we never change the page by hand. `useEffect` is for things outside the page, such as asking the API again after a while.
+
+**What TypeScript adds.** `web/src/api.ts` describes the data. If the code uses a field that does not exist, or forgets that a value can be `null`, the build fails, not the page in front of a user.
+
+**The approve button must be safe**
+
+| Danger | Protection |
+|---|---|
+| Double click | The second request gets "busy" |
+| An old tab shows an old change | The change id does not match, nothing happens |
+| Another website in the same browser sends "approve" to localhost (*CSRF*) | The API checks where a request comes from |
+| A log line contains HTML | React shows it as text |
+
+**The bug that only a real run showed.** All tests passed, but the first click gave "Error 500". The agent was saving its steps while the page was reading, both over the same database connection, and one connection can do only one thing at a time. The tests used a pretend agent without a database. Now there is a *connection pool* with up to five connections, and a live test that reads while the agent saves.
+
+**Check yourself**
+1. Why does the API answer before the investigation is finished?
+2. What would happen if Approve sent only the incident and not the change id?
+3. Why did the tests not find the database problem?
+4. When would a WebSocket be better than polling?

@@ -3,19 +3,19 @@
 import asyncio
 import os
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
-import psycopg
-from langchain_core.language_models import BaseChatModel
+from langchain_core.language_models import BaseChatModel, FakeListChatModel
 from langchain_core.rate_limiters import InMemoryRateLimiter
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.types import Command
 from mcp import Client, StdioServerParameters
 from psycopg.rows import dict_row
+from psycopg_pool import AsyncConnectionPool, PoolTimeout
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -61,6 +61,15 @@ def real_model() -> BaseChatModel:
         max_retries=2,
         timeout=90,
     )
+
+
+class NoModel(FakeListChatModel):
+    """For everything that needs no language model: showing, approving, rejecting."""
+
+    responses: list[str] = [""]
+
+    def bind_tools(self, tools, **kwargs):
+        return self
 
 
 def looks_healthy(tools: Tools, now: datetime) -> bool:
@@ -132,12 +141,13 @@ async def mcp_tools() -> AsyncIterator[tuple[list[dict], Callable[[str, dict], A
 class Agent:
     """Opens, continues and decides incidents. Everything it knows is in the database."""
 
-    def __init__(self, graph, db: psycopg.AsyncConnection):
+    def __init__(self, graph, db: AsyncConnectionPool):
         self._graph, self._db = graph, db
+        self.working: set[str] = set()  # incidents this program works on right now
 
     async def open(self, alert: str) -> str:
         incident = f"inc-{uuid4().hex[:6]}"
-        await self._db.execute(
+        await self._query(
             "INSERT INTO incidents (id, alert, status) VALUES (%s, %s, 'investigating')",
             (incident, alert),
         )
@@ -145,6 +155,10 @@ class Agent:
 
     async def investigate(self, incident: str) -> dict:
         """Starts, or continues after the last finished step."""
+        with self._alone(incident):
+            return await self._investigate(incident)
+
+    async def _investigate(self, incident: str) -> dict:
         saved = await self._graph.aget_state(_config(incident))
         if saved.interrupts or (saved.values and not saved.next):
             return saved.values  # waiting for a person, or finished
@@ -153,6 +167,13 @@ class Agent:
         return await self._run(incident, start(incident, (await self._row(incident))["alert"]))
 
     async def decide(self, incident: str, decision: str, change_id: str) -> dict:
+        with self._alone(incident):
+            await self.check_waiting(incident, change_id)
+            return await self._run(
+                incident, Command(resume={"decision": decision, "change_id": change_id})
+            )
+
+    async def check_waiting(self, incident: str, change_id: str) -> None:
         await self._row(incident)
         saved = await self._graph.aget_state(_config(incident))
         if not saved.interrupts:
@@ -160,75 +181,103 @@ class Agent:
         waiting = saved.interrupts[0].value["change_id"]
         if change_id != waiting:
             raise RunProblem(f"this is not the change that is waiting, that one is {waiting}")
-        return await self._run(
-            incident, Command(resume={"decision": decision, "change_id": change_id})
-        )
 
-    async def list(self) -> list[dict]:
-        rows = await self._db.execute("SELECT * FROM incidents ORDER BY opened_at DESC LIMIT 50")
-        return await rows.fetchall()
+    async def recent(self) -> list[dict]:
+        return await self._query("SELECT * FROM incidents ORDER BY opened_at DESC LIMIT 50")
 
     async def state(self, incident: str) -> dict:
-        await self._row(incident)
-        return (await self._graph.aget_state(_config(incident))).values
+        row = await self._row(incident)
+        return row | (await self._graph.aget_state(_config(incident))).values
+
+    async def forget(self, incident: str) -> None:
+        """Remove an incident and all its steps. Used by the live tests to clean up."""
+        with self._alone(incident):
+            await self._graph.checkpointer.adelete_thread(incident)
+            await self._query("DELETE FROM incidents WHERE id = %s", (incident,))
+
+    @contextmanager
+    def _alone(self, incident: str) -> Iterator[None]:
+        """Against a double click. The lock in _run is for a second program."""
+        if incident in self.working:
+            raise RunProblem(f"{incident} is already being worked on")
+        self.working.add(incident)
+        try:
+            yield
+        finally:
+            self.working.discard(incident)
 
     async def _row(self, incident: str) -> dict:
-        rows = await self._db.execute("SELECT * FROM incidents WHERE id = %s", (incident,))
-        row = await rows.fetchone()
-        if row is None:
+        rows = await self._query("SELECT * FROM incidents WHERE id = %s", (incident,))
+        if not rows:
             raise RunProblem(f"there is no incident {incident}")
-        return row
+        return rows[0]
+
+    async def _query(self, sql: str, values: tuple = ()) -> list[dict]:
+        async with self._db.connection() as db:
+            found = await db.execute(sql, values)
+            return await found.fetchall() if found.description else []
 
     async def _run(self, incident: str, what) -> dict:
         """Only one program at a time may work on an incident."""
-        lock = await self._db.execute(
-            "SELECT pg_try_advisory_lock(hashtext(%s)) AS free", (incident,)
-        )
-        if not (await lock.fetchone())["free"]:
-            raise RunProblem(f"another program is working on {incident} right now")
-        try:
-            await self._graph.ainvoke(what, _config(incident))
-        finally:
-            state = (await self._graph.aget_state(_config(incident))).values
-            await self._db.execute(
-                "UPDATE incidents SET status = %s WHERE id = %s",
-                (state.get("status", "investigating"), incident),
+        # The lock belongs to this connection. If the program dies, Postgres frees it.
+        async with self._db.connection() as db:
+            lock = await db.execute(
+                "SELECT pg_try_advisory_lock(hashtext(%s)) AS free", (incident,)
             )
-            await self._db.execute("SELECT pg_advisory_unlock(hashtext(%s))", (incident,))
+            if not (await lock.fetchone())["free"]:
+                raise RunProblem(f"another program is working on {incident} right now")
+            try:
+                await self._graph.ainvoke(what, _config(incident))
+            finally:
+                state = (await self._graph.aget_state(_config(incident))).values
+                await db.execute(
+                    "UPDATE incidents SET status = %s WHERE id = %s",
+                    (state.get("status", "investigating"), incident),
+                )
+                await db.execute("SELECT pg_advisory_unlock(hashtext(%s))", (incident,))
         return state
 
 
 @asynccontextmanager
 async def agent(model: BaseChatModel) -> AsyncIterator[Agent]:
     settings = DbSettings()
+    # Several connections: the dashboard reads while the agent saves.
+    pool = AsyncConnectionPool(
+        kwargs={
+            "host": settings.host,
+            "port": settings.port,
+            "dbname": "oncall",
+            "user": "oncall",
+            "password": settings.password,
+            "connect_timeout": 3,
+            "autocommit": True,
+            "prepare_threshold": 0,
+            "row_factory": dict_row,
+        },
+        min_size=1,
+        max_size=5,
+        open=False,
+    )
     try:
-        db = await psycopg.AsyncConnection.connect(
-            host=settings.host,
-            port=settings.port,
-            dbname="oncall",
-            user="oncall",
-            password=settings.password,
-            connect_timeout=3,
-            autocommit=True,
-            prepare_threshold=0,
-            row_factory=dict_row,
-        )
-    except psycopg.OperationalError as error:
+        await pool.open(wait=True, timeout=5)
+    except PoolTimeout as error:
+        await pool.close()
         raise RunProblem("the agent's database is not running: scripts/agent-db-up.sh") from error
-    async with db, mcp_tools() as (tools, call_tool):
-        await db.execute(
-            """
+    async with pool, mcp_tools() as (tools, call_tool):
+        async with pool.connection() as db:
+            await db.execute(
+                """
             CREATE TABLE IF NOT EXISTS incidents (
                 id text PRIMARY KEY,
                 alert text NOT NULL,
                 status text NOT NULL,
                 opened_at timestamptz NOT NULL DEFAULT now()
             )"""
-        )
-        saver = AsyncPostgresSaver(db)
+            )
+        saver = AsyncPostgresSaver(pool)
         await saver.setup()
         fixes = FixRunner(connect("fixer"))
-        yield Agent(build_graph(model, call_tool, tools, fixes, wait_until_healthy, saver), db)
+        yield Agent(build_graph(model, call_tool, tools, fixes, wait_until_healthy, saver), pool)
 
 
 def _config(incident: str) -> dict:

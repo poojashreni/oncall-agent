@@ -16,12 +16,34 @@ from faults.cases import CASES
 from faults.cluster import ROOT, is_healthy
 from oncall.access import AccessError, connect
 from oncall.fixes import Change
-from oncall.run import RunProblem, agent
+from oncall.run import NoModel, RunProblem, agent
 from oncall.tools import Tools
 from tests.integration.test_faults_live import EVIDENCE
 from tests.oncall.scripted import ScriptedModel, call, says
 
 pytestmark = pytest.mark.integration
+
+
+@pytest.fixture(autouse=True)
+def leave_no_incidents():
+    """Practice incidents do not belong in the list on the dashboard."""
+
+    async def all_ids() -> set[str]:
+        async with agent(NoModel()) as running:
+            return {row["id"] for row in await running.recent()}
+
+    async def remove_new(before: set[str]) -> None:
+        async with agent(NoModel()) as running:
+            for row in await running.recent():
+                if row["id"] not in before and row["alert"] in PRACTICE:
+                    await running.forget(row["id"])
+
+    before = asyncio.run(all_ids())
+    yield
+    asyncio.run(remove_new(before))
+
+
+PRACTICE = ("Practice: customers report problems", "Practice: reading while working")
 
 # fault -> what a good agent would look at, quote and suggest
 ANSWERS = {
@@ -69,7 +91,7 @@ def script(case) -> ScriptedModel:
 
 async def find(case) -> tuple[str, dict]:
     async with agent(script(case)) as running:
-        incident = await running.open("Customers report problems")
+        incident = await running.open(PRACTICE[0])
         return incident, await running.investigate(incident)
 
 
@@ -125,3 +147,22 @@ def test_the_fix_account_can_do_only_its_job():
             fixer.patch(path, nothing)
     with pytest.raises(AccessError):
         connect("reader").patch(f"{deployments}/orders", nothing)
+
+
+def test_the_dashboard_can_read_while_the_agent_saves():
+    """Once, both used the same database connection and stopped each other."""
+
+    async def run():
+        looks = [says(call("list_services")) for _ in range(8)]
+        async with agent(ScriptedModel(answers=looks)) as running:
+            incident = await running.open(PRACTICE[1])
+            work = asyncio.create_task(running.investigate(incident))
+            reads = 0
+            while not work.done():
+                await asyncio.gather(running.recent(), running.state(incident), running.recent())
+                reads += 1
+            return reads, await work
+
+    reads, state = asyncio.run(run())
+    assert reads > 5
+    assert state["status"] == "unknown"  # the prepared model only looked and never answered
