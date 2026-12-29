@@ -2,7 +2,7 @@
 
 A small web shop runs on Kubernetes and gets broken on purpose. An AI agent finds the cause, shows its evidence and suggests a fix, and changes nothing until a person approves.
 
-**Status: early build.** Ready now: the demo shop, running in Docker and on a local Kubernetes, with metrics and traces, and a program that breaks and restores it. Not built yet: the agent and its evaluation.
+**Status: early build.** Ready now: the demo shop, running in Docker and on a local Kubernetes, with metrics and traces, a program that breaks and restores it, and a read-only MCP server to investigate it. Not built yet: the agent and its evaluation.
 
 ## The demo shop
 
@@ -55,6 +55,17 @@ uv run python -m faults restore
 ```
 
 A fault counts only when customers feel it for at least 8 seconds. Nothing in the cluster says that it was planted. Only one fault can be active at a time.
+
+## Investigate it with any MCP app
+
+The MCP server gives an AI app six read-only tools: `list_services`, `get_service_details`, `get_events`, `get_logs`, `get_metrics` and `get_traces`.
+
+```bash
+./scripts/reader-access.sh              # create the read-only account, renew every 24 hours
+uv run python -m oncall.server          # the command an MCP app starts, see .mcp.json
+```
+
+It uses its own Kubernetes account, which cannot read Secrets, change anything or run commands in a pod. Kubernetes enforces this, not only the code. Values that look secret are also removed from every answer.
 
 ## Licence
 

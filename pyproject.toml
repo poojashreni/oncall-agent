@@ -24,6 +24,11 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = ["pytest", "ruff"]
+# The agent side. Not part of the shop image.
+agent = ["mcp"]
+
+[tool.uv]
+default-groups = ["dev", "agent"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

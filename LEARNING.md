@@ -170,3 +170,46 @@ Then ask somebody to plant one for you without telling you which, and find it yo
 1. `missing-setting` and `low-memory` look the same to customers. Which evidence tells them apart?
 2. In `slow-query` the log says "no database connection". Why would adding more connections be the wrong fix?
 3. Why must the fault leave no hint in the cluster?
+
+## 4. The MCP server
+
+**Code:** `oncall/` | **Account:** `k8s/access/reader.yaml`, `scripts/reader-access.sh`
+
+**What MCP is.** A common plug between AI apps and tools. We write the tools once, and any app that speaks MCP can use them. Without it, every app would need its own connection. The app starts our server and asks "which tools do you have?". The server answers with names, descriptions and allowed inputs. The language model only ever sees those texts, so a clear description is part of the program.
+
+**The six tools**
+
+| Tool | Question it answers |
+|---|---|
+| `list_services` | Who is in trouble? A good first step |
+| `get_service_details` | How is it set up, and why did it last stop? |
+| `get_events` | What did Kubernetes do recently? |
+| `get_logs` | What does the service itself say? |
+| `get_metrics` | Since when, and how bad? |
+| `get_traces` | Which step of a request is slow or fails? |
+
+**Why not simply let the AI run commands?** It could delete things or read passwords, by mistake or because a log line tricked it. Six narrow questions are safer, and easier to test.
+
+**Two locks, not one.** Our code offers only reading. But code has bugs, so the account itself may only read as well, and Kubernetes refuses everything else. A test tries to read a password, delete a pod and change a service, and expects to be refused each time. This idea is called *least privilege*.
+
+**Small decisions that matter for an AI**
+- "No data" comes with a note that it is *not the same as zero*. In stage 2 we saw that a dead service has no errors, because it gets no requests.
+- A wrong service name gets an answer that lists the right names, so the AI can correct itself.
+- Answers are short. Long logs cost money and hide the important line.
+- The healthy settings, which Kubernetes keeps in an annotation, are never shown. Comparing them would be cheating.
+
+**A surprise.** The current Jaeger version no longer has the search address that many guides still describe. We found out by trying it before writing the code.
+
+**Try it** (in `Projects/oncall-agent`)
+
+```bash
+./scripts/reader-access.sh
+uv run python -m faults break low-memory
+uv run python -c "from oncall.access import connect; from oncall.tools import Tools; print(Tools(connect()).list_services())"
+uv run python -m faults restore
+```
+
+**Check yourself**
+1. What does MCP give you that a normal Python function does not?
+2. The code only reads. Why does the account need to be read-only too?
+3. Why is "no data" a dangerous answer for an AI?

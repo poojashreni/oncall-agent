@@ -8,6 +8,7 @@ spec:
   template:
     metadata: { labels: { app: traffic } }
     spec:
+      terminationGracePeriodSeconds: 3 # nothing to finish, so do not wait the usual 30 seconds
       automountServiceAccountToken: false
       enableServiceLinks: false
       securityContext: { runAsNonRoot: true, runAsUser: 1000 }

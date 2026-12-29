@@ -1,0 +1,35 @@
+# The account the MCP server uses. It can look at the shop and nothing else: no Secrets,
+# no ConfigMaps, no changes, no commands inside pods.
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: oncall-reader, namespace: monitoring }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: oncall-reader, namespace: shop }
+rules:
+  - { apiGroups: [""], resources: [pods, services, events], verbs: [get, list] }
+  - { apiGroups: [""], resources: [pods/log], verbs: [get] }
+  - { apiGroups: [apps], resources: [deployments, replicasets], verbs: [get, list] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: oncall-reader, namespace: shop }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: oncall-reader }
+subjects: [{ kind: ServiceAccount, name: oncall-reader, namespace: monitoring }]
+---
+# Questions to Prometheus and Jaeger go through Kubernetes. "get" only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: oncall-reader, namespace: monitoring }
+rules:
+  - apiGroups: [""]
+    resources: [services/proxy]
+    resourceNames: ["prometheus:9090", "jaeger:16686"]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: oncall-reader, namespace: monitoring }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: oncall-reader }
+subjects: [{ kind: ServiceAccount, name: oncall-reader, namespace: monitoring }]

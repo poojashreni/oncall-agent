@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "shop-oncall": { "command": "uv", "args": ["run", "python", "-m", "oncall.server"] }
+  }
+}

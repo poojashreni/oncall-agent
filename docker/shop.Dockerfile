@@ -7,9 +7,9 @@ WORKDIR /app
 ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1 UV_COMPILE_BYTECODE=1 UV_NO_CACHE=1
 
 COPY --chown=shop pyproject.toml uv.lock README.md ./
-RUN uv sync --frozen --no-dev --no-install-project
+RUN uv sync --frozen --no-default-groups --no-install-project
 COPY --chown=shop src ./src
-RUN uv sync --frozen --no-dev
+RUN uv sync --frozen --no-default-groups
 
 EXPOSE 8000
 CMD ["uvicorn", "--factory", "shop.storefront:main", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
