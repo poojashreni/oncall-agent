@@ -55,3 +55,7 @@ uv run python -m faults restore
 ```
 
 A fault counts only when customers feel it for at least 8 seconds. Nothing in the cluster says that it was planted. Only one fault can be active at a time.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).
