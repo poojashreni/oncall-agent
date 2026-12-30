@@ -1,0 +1,88 @@
+# Runs after every upload. No API key is needed: prepared answers take the place of the model.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Every action is fixed to one exact commit, so nobody can swap the code behind a version name.
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest -q
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: npm ci --no-fund --no-audit
+      - run: npm test
+      - run: npm run build # also checks the types
+
+  # A new Kubernetes cluster: plant real faults, let the agent path find, approve and repair them.
+  repair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      KUBE_CONTEXT: kind-oncall
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .models # the small model for the guide search
+          key: guide-model-${{ hashFiles('oncall/guides.py') }}
+      - run: uv sync --locked
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          cluster_name: oncall
+      - name: Build the shop image and give it to the cluster
+        run: |
+          docker build -t oncall-shop:v1 -f docker/shop.Dockerfile .
+          kind load docker-image oncall-shop:v1 --name oncall
+      - run: ./scripts/monitoring-up.sh
+      - run: ./scripts/shop-up.sh
+      - run: ./scripts/agent-access.sh
+      - run: ./scripts/agent-db-up.sh
+      - name: Find, approve and repair
+        run: >
+          uv run pytest -v -m integration
+          "tests/integration/test_agent_live.py::test_find_approve_repair[wrong-password]"
+          "tests/integration/test_agent_live.py::test_find_approve_repair[missing-setting]"
+          "tests/integration/test_agent_live.py::test_find_approve_repair[service-off]"
+          tests/integration/test_agent_live.py::test_the_fix_account_can_do_only_its_job
+          tests/integration/test_mcp_live.py
+      - name: Show the state of the cluster
+        if: failure()
+        run: |
+          kubectl --context "$KUBE_CONTEXT" get pods -A
+          kubectl --context "$KUBE_CONTEXT" -n shop get events --sort-by=.lastTimestamp | tail -40
