@@ -46,8 +46,9 @@ export function describe({ tool, arguments: a }: Look): string {
 
 export const capital = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
 
-/** memory_limit_too_low becomes "Memory limit too low". Not for names of settings. */
-export const plain = (name: string) => capital(name.replaceAll("_", " "));
+/** memory_limit_too_low becomes "Memory limit too low", cpu becomes CPU. Not for names of settings. */
+export const plain = (name: string) =>
+  capital(name.replaceAll("_", " ")).replace(/\bcpu\b/i, "CPU");
 
 export const when = (time: string) =>
   new Date(time).toLocaleString("en-GB", {

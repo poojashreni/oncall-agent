@@ -80,6 +80,9 @@ def lines(rows: list[dict]) -> list[dict]:
         "Healthy shop recognised": share("right_healthy", "healthy"),
         "False alarms": lambda s: f"{s['false_alarms']} of {s['healthy']}",
         "Suggested repair worked": share("repaired", "repairs_tried"),
+        "Shop repaired, of all faults": lambda s: (
+            share("repaired", "broken")(s) if s["repairs_tried"] else "not measured"
+        ),
         "Seconds per case, median": lambda s: f"{s['typical_seconds']}",
         "Tokens per case, median": lambda s: f"{s['typical_tokens']:,}",
         "Model requests per case, median": lambda s: f"{s['typical_requests']}",

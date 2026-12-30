@@ -2,7 +2,9 @@
 
 A small web shop runs on Kubernetes and gets broken on purpose. An AI agent finds the cause, shows its evidence and suggests a fix, and changes nothing until a person approves.
 
-**Status: early build.** Ready now: the demo shop on a local Kubernetes with metrics and traces, a program that breaks and restores it, a read-only MCP server, a search over repair guides, the agent with approval and repair, and a dashboard. Not built yet: the evaluation.
+**Result.** On 20 new faults the agent named the right service and cause 17 times, and it raised no false alarm in 5 healthy cases. The same model without tools, given all the data and one question, did about as well (18 of 20, one false alarm). [More about this test](#how-often-is-it-right)
+
+**Status.** Ready: the demo shop on a local Kubernetes with metrics and traces, a program that breaks and restores it, a read-only MCP server, a search over repair guides, the agent with approval and repair, a dashboard and the evaluation. Not built yet: automatic tests on GitHub.
 
 ## The demo shop
 
@@ -106,7 +108,7 @@ first look -> think <-> use a tool
 - **Fixes.** Only six kinds: restore a password or a setting, go back to the last version, change the number of copies or a limit, restart. The fix runner has its own Kubernetes account and the model cannot reach it. The model never sees a password.
 - **Interruptions.** The state is saved in Postgres after every step. `uv run python -m oncall continue <incident>` goes on after a crash or a used-up quota.
 
-The live test `tests/integration/test_agent_live.py` breaks and repairs the shop in all five ways through this whole path, with prepared answers in place of the model. It proves the path, not how clever the model is. That is measured separately, and the result is not here yet. In first tries with Gemini 3.5 Flash-Lite the agent named the right cause for all five faults, but it also raised one false alarm on a healthy shop. Those cases were used to improve it, so they are not a score.
+The live test `tests/integration/test_agent_live.py` breaks and repairs the shop in all five ways through this whole path, with prepared answers in place of the model. It proves the path, not how clever the model is. That is measured separately, see [How often is it right?](#how-often-is-it-right)
 
 ## The dashboard
 
@@ -119,6 +121,50 @@ React and TypeScript, served by a small FastAPI program. It shows every step of 
 It has no login, so it listens only on this computer. Requests that come from other websites or for another host name are refused. One incident is worked on at a time.
 
 Web tests: `cd web && npm test`
+
+## How often is it right?
+
+35 cases: 30 faults and 5 healthy situations. 10 faults were used to improve the agent. The other 25 cases ran once, on 30 December 2026, after the last change to the agent. Model: `gemini-3.5-flash-lite`.
+
+The comparison is the same model without tools. It gets everything the tools can show at once and one question.
+
+| 25 test cases | Agent with tools | Same model, one question |
+|---|---|---|
+| Right service and right cause | 17 of 20 (64% to 95%) | 18 of 20 (70% to 97%) |
+| Wrong answer | 2 of 20 | 1 of 20 |
+| Said that it does not know | 1 of 20 | 1 of 20 |
+| Healthy shop recognised | 5 of 5 (57% to 100%) | 4 of 5 (38% to 96%) |
+| Suggested repair worked | 14 of 14 (78% to 100%) | not measured |
+| Shop repaired, of all faults | 14 of 20 (48% to 85%) | not measured |
+| Seconds per case, median | 28 | 9 |
+| Tokens per case, median | 22,833 | 38,128 |
+
+In brackets: where the true value probably lies (95%), because there are few cases.
+
+**What this shows**
+
+- **The tools did not make the diagnosis better.** Both were right in 22 of 25 cases. In a shop this small, everything fits into one question. A large system would not fit, but this test does not show how the agent would do there.
+- **The agent read less and took longer.** It needed about 40% fewer tokens in the median case and about three times the time.
+- **Repairs were safe but not complete.** Every repair it suggested worked. For three faults it named the right cause but suggested no repair.
+
+**Where the agent was wrong**
+
+| Fault | What happened |
+|---|---|
+| Wrong port, catalog | It said "healthy". The wrong port and a rising error rate were both in its results, and it overlooked them. |
+| Wrong port, storefront | It said "healthy" because there were no errors. There were none because no request reached the shop any more. It never looked at the settings of the storefront. The comparison was wrong here too. |
+| Too few database connections | It found the error in the log, but suggested a memory limit that was already set. The check refused its answers three times, so it ended with "I don't know". |
+
+The check on quotes did not stop the two wrong "healthy" answers. Their quotes were real, but the conclusion was wrong. The agent was not changed after this test, because the score would then no longer be honest.
+
+**Limits of this test.** The faults, the guides and the agent have the same author. The faults are clear and come one at a time. The shop replaces a service instead of updating it step by step, so it breaks more easily than a well-run shop. For this test the repairs were approved by the test program, not by a person.
+
+```bash
+uv run python -m evals.score test                 # the table above, from the saved answers
+uv run python -m evals.run tuning --repair        # run the 10 tuning cases again, about 50 minutes
+```
+
+The saved answers are in `evals/results/test.jsonl`. The dashboard shows them under "How often is it right?".
 
 ## Licence
 

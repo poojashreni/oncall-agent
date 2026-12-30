@@ -357,6 +357,14 @@ An investigation takes about 30 seconds, too long for one web request. So the AP
 
 **False alarms are counted apart.** An agent that always reports a fault would be right in all broken cases, and useless.
 
+**The result (30 December 2026, run once).** The agent was right for 17 of 20 faults and all 5 healthy cases. One question without tools was right for 18 of 20 and 4 of 5. Both have 22 of 25, so there is **no measurable difference** in finding the cause. The agent read about 40% fewer tokens, but took 28 seconds instead of 9.
+
+**Why this is still a good result to show.** Most portfolio projects never compare with something simpler. Here all data of the shop fits into one question, so choosing where to look brings little. A big system would not fit, but that is an idea I have not tested. What the agent adds here is not better answers but a path: every step can be followed, and a repair waits for approval.
+
+**The best mistake.** With a wrong port on the storefront, the agent saw "0 errors" and said "healthy". But no request arrived any more, so there was nothing that could fail. *No errors* and *no traffic* look the same if you only watch the error rate. Real teams therefore also watch the number of requests.
+
+**A number that looked too good.** "14 of 14 repairs worked" is true, but three right diagnoses came without any repair. So a second line counts all faults: 14 of 20.
+
 **A case that would not break.** One database connection was enough for this shop, so "too few connections" hurt nobody. Now each service keeps one connection open to hear about price changes, as real services do. With a pool of one, nothing is left for customers.
 
 **Check yourself**
@@ -364,3 +372,5 @@ An investigation takes about 30 seconds, too long for one web request. So the AP
 2. Why are there healthy cases?
 3. What would it mean if the baseline were as good as the agent?
 4. Why is "14 of 20" more honest than "70%"?
+5. An interviewer asks: "One question was as good as your agent. Why build an agent?" What do you answer?
+6. Why can an error rate of 0 be a bad sign?

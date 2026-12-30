@@ -45,6 +45,16 @@ def test_every_answer_is_counted_once():
     assert (result["repaired"], result["repairs_tried"]) == (1, 2)
 
 
+def test_a_right_answer_without_a_repair_does_not_count_as_repaired():
+    other = {"one_question": said()}
+    rows = [row(said(repaired=True), **other), row(said(), **other), row(said(), **other)]
+    shown = {line["name"]: line["agent"] for line in score.lines(rows)}
+    assert shown["Suggested repair worked"].startswith("1 of 1 ")
+    assert shown["Shop repaired, of all faults"].startswith("1 of 3 ")
+    one_question = {line["name"]: line["one_question"] for line in score.lines(rows)}
+    assert one_question["Shop repaired, of all faults"] == "not measured"
+
+
 def test_few_cases_give_a_wide_range():
     low, high = score.confidence_range(14, 20)
     assert (round(low, 2), round(high, 2)) == (0.48, 0.85)  # known values
