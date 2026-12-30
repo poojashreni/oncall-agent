@@ -18,6 +18,7 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 
 from langchain_core.language_models import BaseChatModel
@@ -31,13 +32,21 @@ from faults.cluster import is_healthy
 from oncall.access import connect
 from oncall.agent import FIRST_LOOK, MAX_TOOL_CALLS, build_graph, start
 from oncall.fixes import Change, FixRunner
-from oncall.run import ModelSettings, mcp_tools, quota_used_up, real_model, wait_until_healthy
+from oncall.run import (
+    ModelSettings,
+    mcp_tools,
+    overloaded,
+    quota_used_up,
+    real_model,
+    wait_until_healthy,
+)
 
 ALERT = "Customers report problems with the shop"  # the same for all, so it gives nothing away
 TRIAL = ("low-cpu", "wrong-port", "small-pool")
 WARM_UP = 75  # seconds of normal life, so there is something to compare with
 SETTLE = 45  # seconds until metrics and traces show the fault
 DETAILS = Path(__file__).with_name("details")  # everything the agent saw, not in git
+BUSY_PAUSES = (60, 180, 300, 600)  # seconds to wait while the model is overloaded
 SERVICES = ("storefront", "catalog", "orders", "db")
 
 
@@ -168,6 +177,19 @@ async def one_case(case: Case, world: World, repair: bool) -> dict:
     }
 
 
+async def patiently(work: Callable[[], Awaitable[dict]], pauses=BUSY_PAUSES) -> dict:
+    """If the model is overloaded there is no answer to judge, so the case starts from zero."""
+    for pause in pauses:
+        try:
+            return await work()
+        except Exception as error:
+            if not overloaded(error):
+                raise
+            print(f"the model is busy, this case starts again in {pause} s", flush=True)
+            await asyncio.sleep(pause)
+    return await work()
+
+
 def prepare(case: Case) -> None:
     runner.fresh_shop()
     time.sleep(WARM_UP)
@@ -225,6 +247,18 @@ def save(part: str, row: dict) -> None:
         file.write(json.dumps(small) + "\n")
 
 
+async def from_zero(case: Case, model: BaseChatModel, repair: bool) -> dict:
+    watch = SleepWatch()
+    await asyncio.to_thread(prepare, case)
+    # A new server per case: it keeps nothing from the last one.
+    async with mcp_tools() as (tools, call_tool):
+        fixes = FixRunner(connect("fixer"))
+        world = World(model, tools, call_tool, fixes, wait_until_healthy)
+        row = await one_case(case, world, repair)
+    watch.check()
+    return row
+
+
 async def main(part: str, repair: bool) -> None:
     version, clean = code_version()
     cases = choose(part, version, clean, read(part))
@@ -234,15 +268,7 @@ async def main(part: str, repair: bool) -> None:
     model = real_model()
     try:
         for number, case in enumerate(cases, 1):
-            watch = SleepWatch()
-            await asyncio.to_thread(prepare, case)
-            # A new server per case: it keeps nothing from the last one.
-            async with mcp_tools() as (tools, call_tool):
-                world = World(
-                    model, tools, call_tool, FixRunner(connect("fixer")), wait_until_healthy
-                )
-                row = await one_case(case, world, repair)
-            watch.check()
+            row = await patiently(partial(from_zero, case, model, repair))
             if row["agent"]["repaired"]:  # do not rely on the agent's own word
                 row["agent"]["repaired"] = await asyncio.to_thread(is_healthy)
             row |= {

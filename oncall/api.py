@@ -15,7 +15,16 @@ from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from evals.score import overview, read
-from oncall.run import ROOT, Agent, NoModel, RunProblem, agent, quota_used_up, real_model
+from oncall.run import (
+    ROOT,
+    Agent,
+    NoModel,
+    RunProblem,
+    agent,
+    overloaded,
+    quota_used_up,
+    real_model,
+)
 from oncall.view import view
 
 PORT = 8090
@@ -140,6 +149,8 @@ def _explain(error: Exception) -> str:
         return str(error)
     if quota_used_up(error):
         return "The model's free quota is used up for now. Continue later, nothing is lost."
+    if overloaded(error):
+        return "The model is busy right now. Continue in a few minutes, nothing is lost."
     return f"The work stopped ({type(error).__name__}). Every finished step is saved."
 
 

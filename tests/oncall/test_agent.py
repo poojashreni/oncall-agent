@@ -13,8 +13,11 @@ LOG = '{"log": "{\\"message\\": \\"password authentication failed for user \\\\\
 TOOLS = [{"type": "function", "function": {"name": "get_logs", "parameters": {}}}]
 
 
+SERVICES = '{"services": [{"name": "catalog", "problem": null}]}'
+
+
 async def call_tool(name, arguments):
-    return {"list_services": '{"services": "catalog not ready"}', "get_logs": LOG}.get(name, "{}")
+    return {"list_services": SERVICES, "get_logs": LOG}.get(name, "{}")
 
 
 class Fixes:
@@ -170,6 +173,20 @@ def test_healthy_and_unknown_are_allowed():
     assert Run(fine).go()["status"] == "healthy"
     nothing = submit(outcome="unknown", service=None, cause=None, fix=None, evidence=[])
     assert Run(nothing).go()["status"] == "unknown"
+
+
+@pytest.mark.parametrize("now", [SERVICES.replace("null", '"not ready"'), "Error: no answer"])
+def test_healthy_is_refused_while_a_service_does_not_run(now, monkeypatch):
+    """Seen with a real model: it described the fault, but called the shop healthy."""
+
+    async def broken(name, arguments):
+        return now if name == "list_services" else LOG
+
+    monkeypatch.setattr("tests.oncall.test_agent.call_tool", broken)
+    healthy = submit(outcome="healthy", evidence=[{"result": "E2", "quote": "password"}])
+    run = Run(healthy, LOOK, submit())
+    assert run.go()["status"] == "waiting for approval"
+    assert "Not accepted" in run.model.seen[1][-1].content
 
 
 def test_a_fault_without_a_fix_goes_to_a_person():

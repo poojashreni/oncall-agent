@@ -10,6 +10,7 @@ The state is saved after every step. A waiting approval or a used-up quota survi
 """
 
 import asyncio
+import json
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict
@@ -72,8 +73,9 @@ How to answer
 - Call Diagnosis once you can prove the cause. Every tool result has a number such as E4.
 - Each piece of evidence names a result and quotes a short part of it, copied word for word.
 - Suggest the one fix that removes the cause, not a fix that only hides it.
-- If customers are served normally now and every service is ready, the outcome is healthy, even if
-  there were errors earlier. Restarts and deployments cause short errors. Mention them.
+- Healthy means that nothing in the shop needs a repair. If customers are served normally now and
+  every service is ready, the outcome is healthy, even if there were errors earlier. Restarts and
+  deployments cause short errors. Mention them.
 - If you cannot prove a cause, the outcome is unknown. Both are good answers. A guess is not.
 """
 
@@ -219,6 +221,8 @@ def build_graph(
                 raise ValueError("Call a tool or Diagnosis. Text alone does nothing.")
             diagnosis = Diagnosis.model_validate(answer["args"])
             _check_evidence(diagnosis, state["results"])
+            if diagnosis.outcome == "healthy":
+                _check_healthy(await call_tool("list_services", {}))
             if diagnosis.fix:
                 change = asdict(await asyncio.to_thread(fixes.prepare, diagnosis.fix))
         except (ValueError, FixProblem) as error:
@@ -290,6 +294,18 @@ def _refuse(state: State, calls: list[dict], reason: str) -> State:
         "status": "unknown",
         "note": f"The agent could not prove its answer. Last problem: {reason}",
     }
+
+
+def _check_healthy(services: str) -> None:
+    """Looks again, right now: a shop with a service that does not run is not healthy."""
+    try:
+        problems = [
+            f"{s['name']}: {s['problem']}" for s in json.loads(services)["services"] if s["problem"]
+        ]
+    except (ValueError, TypeError, KeyError):
+        raise ValueError("healthy could not be confirmed, the services cannot be read") from None
+    if problems:
+        raise ValueError(f"the shop is not healthy now. {'; '.join(problems)}")
 
 
 def _check_evidence(diagnosis: Diagnosis, results: dict[str, str]) -> None:

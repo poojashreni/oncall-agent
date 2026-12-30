@@ -138,3 +138,18 @@ def test_the_dashboard_gets_every_case():
     assert shown["cases"][0]["agent"]["right"] and not shown["cases"][0]["one_question"]["right"]
     assert shown["lines"][0]["agent"].startswith("1 of 1")
     assert score.overview([]) is None
+
+
+def test_a_case_starts_again_while_the_model_is_overloaded():
+    answers = [RuntimeError("503 UNAVAILABLE"), RuntimeError("503 UNAVAILABLE"), {"case": "x"}]
+
+    async def work():
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    assert asyncio.run(run.patiently(work, pauses=(0, 0))) == {"case": "x"}
+    answers[:] = [RuntimeError("something else"), {"case": "x"}]
+    with pytest.raises(RuntimeError, match="something else"):
+        asyncio.run(run.patiently(work, pauses=(0, 0)))

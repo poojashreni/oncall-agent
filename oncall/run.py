@@ -26,7 +26,7 @@ from oncall.guides import DbSettings
 from oncall.tools import ToolProblem, Tools
 
 ROOT = Path(__file__).parents[1]
-HEALTHY_WITHIN = 120  # seconds after a repair
+HEALTHY_WITHIN = 240  # seconds after a repair. Old errors stay in the numbers for a minute
 CHECK_EVERY = 5
 NORMAL_SECONDS = 0.5
 FRESH_SECONDS = 30
@@ -65,6 +65,11 @@ def real_model() -> BaseChatModel:
 
 def quota_used_up(error: Exception) -> bool:
     return "429" in str(error) or "RESOURCE_EXHAUSTED" in str(error)
+
+
+def overloaded(error: Exception) -> bool:
+    """The model's servers are busy for a moment. Trying again later helps."""
+    return "503" in str(error) or "UNAVAILABLE" in str(error)
 
 
 class NoModel(FakeListChatModel):
