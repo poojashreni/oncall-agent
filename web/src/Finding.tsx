@@ -24,7 +24,7 @@ export function Finding({ incident, onDecide, onGoOn }: Props) {
       <p className="state" data-status={working ? "working" : status} aria-live="polite">
         {working
           ? diagnosis
-            ? "Carrying out your decision, then watching the shop for up to two minutes"
+            ? "Carrying out your decision, then watching the shop for up to four minutes"
             : "Investigating"
           : STATUS[status]}
       </p>

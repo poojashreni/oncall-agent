@@ -269,7 +269,7 @@ uv run python -m evals.guide_search
 | look | Our code runs the tool and numbers the result: E4, E5, ... |
 | check | Our code checks the diagnosis |
 | approve | Stops and waits for a person |
-| repair | Makes the change, then watches the shop for up to two minutes |
+| repair | Makes the change, then watches the shop for up to four minutes |
 
 **Do not trust, check.** A model can invent a log line that sounds right. So each piece of evidence needs a result number and a quote, and the code searches for the quote in that result. After three refused answers the outcome is "unknown". An honest "I don't know" is better than a confident guess. The check has a limit: a real quote can still support a wrong conclusion. Stage 8 measures that.
 
@@ -374,3 +374,29 @@ An investigation takes about 30 seconds, too long for one web request. So the AP
 4. Why is "14 of 20" more honest than "70%"?
 5. An interviewer asks: "One question was as good as your agent. Why build an agent?" What do you answer?
 6. Why can an error rate of 0 be a bad sign?
+
+## 9. Automatic tests on GitHub
+
+**Code:** `.github/workflows/tests.yml` | **See it:** the "Actions" tab of the project on GitHub
+
+**Why it matters.** Tests help only if they really run. On my Mac I can forget them, or they pass only because something is already installed. GitHub starts with an empty computer after every upload. This is called *continuous integration* (CI).
+
+**Three jobs at the same time.** `python` and `web` are quick. `repair` is slow, because it starts a whole Kubernetes cluster with *kind* (Kubernetes in Docker), plants three faults and repairs them. If one job fails, the others still show their result.
+
+**Why no real model?** Its answers change a little each time, it costs quota, and the key would have to be on GitHub. A test must give the same answer for the same code. So prepared answers take its place, and the evaluation in section 8 measures the real model.
+
+**Small safety choices**
+
+| Choice | Why |
+|---|---|
+| `permissions: contents: read` | The jobs can read the code but not change the project |
+| Every action is fixed to a long commit number | A version name can later point to other code, a commit number cannot |
+| A time limit for every job | A stuck job stops by itself |
+
+**CI is not CD.** *Continuous delivery* would also put each new version online. This project does not do that.
+
+**Check yourself**
+1. What can go wrong if tests run only on your own computer?
+2. Why does the `repair` job not use Gemini?
+3. A green check on GitHub: what does it prove about this agent, and what not?
+4. What is the difference between CI and CD?

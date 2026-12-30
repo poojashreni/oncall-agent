@@ -1,10 +1,16 @@
 # On-call incident agent
 
+[![Tests](https://github.com/poojashreni/oncall-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/poojashreni/oncall-agent/actions/workflows/tests.yml)
+
 A small web shop runs on Kubernetes and gets broken on purpose. An AI agent finds the cause, shows its evidence and suggests a fix, and changes nothing until a person approves.
+
+![The dashboard: a problem is reported, the agent finds a wrong database password, a person approves, and the shop is healthy again](docs/demo.gif)
+
+*Five pictures from one real case, with the waiting time cut out.*
 
 **Result.** On 20 new faults the agent named the right service and cause 17 times, and it raised no false alarm in 5 healthy cases. The same model without tools, given all the data and one question, did about as well (18 of 20, one false alarm). [More about this test](#how-often-is-it-right)
 
-**Status.** Ready: the demo shop on a local Kubernetes with metrics and traces, a program that breaks and restores it, a read-only MCP server, a search over repair guides, the agent with approval and repair, a dashboard and the evaluation. Not built yet: automatic tests on GitHub.
+**Status.** Ready: the demo shop on a local Kubernetes with metrics and traces, a program that breaks and restores it, a read-only MCP server, a search over repair guides, the agent with approval and repair, a dashboard, the evaluation, and automatic tests on GitHub.
 
 ## The demo shop
 
@@ -32,7 +38,7 @@ The default database password in `compose.yaml` is for local use only. Set `SHOP
 
 ## Run it on Kubernetes
 
-Tested with OrbStack on an M1 Mac. The scripts use the `orbstack` cluster unless you set `KUBE_CONTEXT`. Another cluster also needs the `oncall-shop:v1` image loaded into it.
+Tested with OrbStack on an M1 Mac. The scripts use the `orbstack` cluster unless you set `KUBE_CONTEXT`. Another cluster also needs the `oncall-shop:v1` image loaded into it, see `.github/workflows/tests.yml` for an example with kind.
 
 ```bash
 ./scripts/monitoring-up.sh          # Prometheus and Jaeger
@@ -165,6 +171,18 @@ uv run python -m evals.run tuning --repair        # run the 10 tuning cases agai
 ```
 
 The saved answers are in `evals/results/test.jsonl`. The dashboard shows them under "How often is it right?".
+
+## Automatic tests
+
+After every upload, GitHub Actions runs three jobs. None of them needs an API key.
+
+| Job | What it does |
+|---|---|
+| `python` | Code style and the unit tests |
+| `web` | Web tests, type check and build |
+| `repair` | Starts a new Kubernetes cluster with the shop, plants three real faults, and lets the agent program find, approve and repair each one. Also checks that the two accounts cannot do more than they should. |
+
+In the `repair` job, prepared answers take the place of the model. It proves that the path works, not that the model is clever.
 
 ## Licence
 
